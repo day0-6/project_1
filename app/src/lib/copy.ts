@@ -1,4 +1,4 @@
-/** 사용자에게 보이는 문구. 스트릭/연속 일수/"N일째" 같은 표현은 쓰지 않는다. */
+/** 사용자에게 보이는 문구. 연속 기록은 캘린더 통계에만 쓰고, "N일 전" 같은 경과 표현은 쓰지 않는다. */
 export const copy = {
   openingQuestion: "오늘 가장 기억에 남는 단어 하나만 알려줄래?",
   oneWordPlaceholder: "한 단어",
@@ -82,6 +82,8 @@ export const copy = {
   // 캘린더
   monthCount: "이번 달 기록",
   countUnit: " 편",
+  streak: "연속 기록",
+  streakUnit: " 일째",
   prevMonth: "이전 달",
   nextMonth: "다음 달",
   notYet: "아직 오지 않은 날이에요",

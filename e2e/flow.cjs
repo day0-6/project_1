@@ -26,7 +26,7 @@ const log = (...a) => console.log('✓', ...a);
     await p.getByRole('button', { name: '들어가기' }).click();
     await p.getByText('오늘은 어떤 하루였나요?').waitFor();
     await p.getByText('떡볶이').first().waitFor();
-    if (/연속|일째/.test(await text())) throw new Error('스트릭 문구 금지');
+    if (/연속|일째/.test(await text())) throw new Error('홈에는 연속 기록을 쓰지 않음');
     await shot(p, '01-home'); log('로그인 → 홈: 오늘의 기록 카드, 한마디, 달력, 최근 기록(시드)');
 
     // 2. 한마디 탭 → 오늘의 질문에 한 문장 → 대화
@@ -121,9 +121,9 @@ const log = (...a) => console.log('✓', ...a);
     await tab('캘린더').click();
     await p.getByText('이번 달 기록').waitFor();
     const cal = await text();
-    if (/연속|일째/.test(cal)) throw new Error('캘린더에 스트릭 문구');
+    if (!/연속 기록\s*1\s*일째/.test(cal)) throw new Error('캘린더 연속 기록 1 일째가 보여야 함');
     await p.getByText('첫눈 오던 아침').last().waitFor();
-    await shot(p, '10-calendar'); log('홈 피드 그림일기 카드, 캘린더 이번 달 기록 (스트릭 없음)');
+    await shot(p, '10-calendar'); log('홈 피드 그림일기 카드, 캘린더 이번 달 기록 + 연속 기록');
 
     // 9. 일기 지우기
     await p.getByText('첫눈 오던 아침').last().click();

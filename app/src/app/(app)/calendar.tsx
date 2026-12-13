@@ -7,14 +7,14 @@ import { Notice } from "@/components/Notice";
 import { TabScreen } from "@/components/TabScreen";
 import { api } from "@/lib/api";
 import { copy } from "@/lib/copy";
-import { addMonths, fromDay, monthCells, today as todayOf } from "@/lib/day";
+import { addMonths, fromDay, monthCells, streak, today as todayOf } from "@/lib/day";
 import { byDay } from "@/lib/diary";
 import { colors } from "@/lib/theme";
 import { useRemote } from "@/lib/useRemote";
 
 const pad = (n: number) => String(n).padStart(2, "0");
 
-/** 캘린더: 달마다 기록한 날에 점. 연속 기록(스트릭)은 보여 주지 않는다 (원칙 4). */
+/** 캘린더: 달마다 기록한 날에 점, 이번 달 기록 수와 연속 기록 */
 export default function CalendarScreen() {
   const fetcher = useCallback(async () => (await api.listDiaries()).diaries, []);
   const { state, reload } = useRemote(fetcher);
@@ -26,6 +26,7 @@ export default function CalendarScreen() {
   const days = useMemo(() => byDay(state.status === "ready" ? state.data : []), [state]);
   const prefix = `${ym.year}-${pad(ym.month)}`;
   const count = [...days.entries()].filter(([d]) => d.startsWith(prefix)).reduce((n, [, list]) => n + list.length, 0);
+  const run = streak(new Set(days.keys()), today);
   const isThisMonth = today.startsWith(prefix);
 
   function move(delta: number) {
@@ -51,12 +52,21 @@ export default function CalendarScreen() {
             <IconButton icon="chevronRight" label={copy.nextMonth} onPress={() => move(1)} disabled={isThisMonth || prefix > today} />
           </View>
         </View>
-        <View style={styles.stat}>
-          <Text style={styles.statLabel}>{copy.monthCount}</Text>
-          <Text style={styles.statValue}>
-            {count}
-            <Text style={styles.statUnit}>{copy.countUnit}</Text>
-          </Text>
+        <View style={styles.stats}>
+          <View style={styles.stat}>
+            <Text style={styles.statLabel}>{copy.monthCount}</Text>
+            <Text style={styles.statValue}>
+              {count}
+              <Text style={styles.statUnit}>{copy.countUnit}</Text>
+            </Text>
+          </View>
+          <View style={styles.stat}>
+            <Text style={styles.statLabel}>{copy.streak}</Text>
+            <Text style={styles.statValue}>
+              {run}
+              <Text style={styles.statUnit}>{copy.streakUnit}</Text>
+            </Text>
+          </View>
         </View>
         {state.status === "failed" ? <Notice message={copy.loadFailed} actionLabel={copy.retry} onAction={reload} /> : null}
         <View style={styles.grid}>
@@ -77,7 +87,8 @@ const styles = StyleSheet.create({
   year: { fontSize: 13, fontWeight: "500", color: colors.subtle },
   h1: { fontSize: 34, fontWeight: "700", letterSpacing: -1, color: colors.text },
   nav: { flexDirection: "row", gap: 6 },
-  stat: { marginTop: 18, paddingVertical: 14, paddingHorizontal: 16, borderRadius: 16, backgroundColor: colors.muted },
+  stats: { flexDirection: "row", gap: 8, marginTop: 18 },
+  stat: { flex: 1, paddingVertical: 14, paddingHorizontal: 16, borderRadius: 16, backgroundColor: colors.muted },
   statLabel: { fontSize: 12, color: colors.subtle },
   statValue: { fontSize: 22, fontWeight: "700", marginTop: 4, color: colors.text },
   statUnit: { fontSize: 14, fontWeight: "500", color: colors.notice },

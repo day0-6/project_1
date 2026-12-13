@@ -76,3 +76,15 @@ export function weekCells(day: string): Cell[] {
     return { day: toDay(d), n: d.getDate() };
   });
 }
+
+/** 연속 기록 일수: 오늘(오늘 아직 안 썼으면 어제)부터 거꾸로 기록이 이어진 날 수 */
+export function streak(days: Set<string>, todayDay: string): number {
+  const d = fromDay(todayDay);
+  if (!days.has(todayDay)) d.setDate(d.getDate() - 1);
+  let n = 0;
+  while (days.has(toDay(d))) {
+    n++;
+    d.setDate(d.getDate() - 1);
+  }
+  return n;
+}

@@ -19,3 +19,11 @@ test("달 이동과 시각, 일기 날짜", () => {
   assert.match(clock(new Date(2026, 11, 2, 8, 14).toISOString()), /^오전 8:14$/);
   assert.equal(diaryDay({ day: "2026-11-30", created_at: "2026-12-02T00:00:00Z" }), "2026-11-30");
 });
+
+test("연속 기록: 오늘 안 썼으면 어제부터 센다, 하루 비면 끊긴다", async () => {
+  const { streak } = await import("./day.ts");
+  const days = new Set(["2026-12-11", "2026-12-12", "2026-12-13", "2026-12-09"]);
+  assert.equal(streak(days, "2026-12-13"), 3);
+  assert.equal(streak(days, "2026-12-14"), 3);
+  assert.equal(streak(days, "2026-12-15"), 0);
+});
