@@ -1,6 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import { z } from "zod";
-import type { Diary, DiaryWithSeed, DraftSource, EventType, Message, MessageRole, Session, SessionStatus, SessionSummary, Suggestion } from "../domain.js";
+import type { Diary, DiaryWithSeed, Drawing, DraftSource, EventType, Message, MessageRole, Session, SessionStatus, SessionSummary, Suggestion } from "../domain.js";
 import { SessionAlreadyCompletedError, type Authenticator, type Repository } from "./types.js";
 
 const SessionRow = z.object({
@@ -28,6 +28,8 @@ const DiaryRow = z.object({
   session_id: z.string(),
   user_id: z.string(),
   content: z.string(),
+  // 마이그레이션 전 행이나 그림 없는 일기는 null
+  drawing: z.unknown().optional().transform((v) => (v ?? null) as Drawing | null),
   created_at: z.string(),
 });
 const SessionWithMessagesRow = SessionRow.extend({
@@ -176,6 +178,18 @@ export class SupabaseRepository implements Repository {
       .eq("id", id)
       .maybeSingle();
     if (error) fail("getDiary", error);
+    return data ? toDiaryWithSeed(DiaryWithSessionRow.parse(data)) : null;
+  }
+
+  async setDrawing(id: string, drawing: Drawing | null): Promise<DiaryWithSeed | null> {
+    // RLS(diaries: update own)가 소유권을 보장한다. 남의 일기면 0행이 바뀌어 null
+    const { data, error } = await this.db
+      .from("diaries")
+      .update({ drawing })
+      .eq("id", id)
+      .select("*, sessions(seed_word)")
+      .maybeSingle();
+    if (error) fail("setDrawing", error);
     return data ? toDiaryWithSeed(DiaryWithSessionRow.parse(data)) : null;
   }
 

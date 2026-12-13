@@ -50,6 +50,13 @@
 - 검사 탈락은 `AI_DRAFT_RETRIES`만큼 다시 시도한다 (기본 0).
 - 로그에는 사용자 글을 남기지 않고 떨어진 이유만 남긴다.
 
+## 그림일기
+
+- 완성한 일기 상세 화면의 "그림으로 남기기"에서 크레파스(8색, 굵기 3단계, 되돌리기, 모두 지우기)로 그린다. 화면은 질문 "이 일기를 그림으로 남겨 볼래?"로 시작한다 (원칙 2).
+- 그림은 획 좌표 JSON으로 `diaries.drawing`에 저장한다 (`PUT/DELETE /diaries/:id/drawing`, `server/src/routes/diaries.ts`, 마이그레이션 `20261213000000_diary_drawing.sql`). AI는 그림에 관여하지 않는다.
+- 그리던 그림은 획마다 기기에 보관한다 (`app/src/lib/localDrawing.ts`). 저장하면 지운다.
+- 그리기·표시는 `react-native-svg` (`app/src/components/CrayonCanvas.tsx`, `CrayonDrawing.tsx`). Expo Go에는 들어 있어 바로 쓰고, 개발 빌드는 다시 빌드해야 한다.
+
 ## 다듬기 화면 문구 (`app/src/lib/copy.ts` `editTitle`)
 
 - AI 초안일 때: "네가 한 말을 일기로 정리해 봤어. 고치고 싶은 데만 고쳐도 돼"

@@ -106,7 +106,11 @@ npm start
 | GET | `/sessions?status=in_progress` | 보관함 |
 | GET | `/sessions/:id` | 세션 + 메시지 |
 | POST | `/sessions/:id/resume` | 이어 하기 (`session_resumed`). 마지막이 내 답이면 질문을 새로 붙인다 |
-| GET | `/diaries`, `/diaries/:id` | 완성된 일기 |
+| GET | `/diaries`, `/diaries/:id` | 완성된 일기 (`drawing`: 그림일기 그림, 없으면 `null`) |
+| PUT | `/diaries/:id/drawing` `{ drawing }` | 그림일기: 일기에 크레파스 그림을 붙이거나 바꾼다. 획이 없으면 지운다 |
+| DELETE | `/diaries/:id/drawing` | 그림 지우기 |
+
+그림(`drawing`)은 이미지가 아니라 획 좌표다: `{ v: 1, w, h, strokes: [{ c: "#RRGGBB", s: 굵기, p: [x0, y0, x1, y1, …] }] }`. 서버가 형식(색, 굵기 1~60, 좌표 4만 개 이하)을 검사하고 좌표를 소수 첫째 자리로 줄여 저장한다. DB는 `diaries.drawing`(jsonb, 600KB 이하)이며 소유권은 기존 `diaries: update own` RLS가 지킨다. 앱은 그리던 그림을 획마다 기기에 보관해서, 저장 전에 나가도 그대로 남는다 (원칙 3).
 
 AI 호출이 실패하면(429, 네트워크 오류, 타임아웃, 규칙 위반 응답) 미리 정해 둔 질문 중 아직 안 한 것을 고른다. 일기 초안은 내 답을 이어 붙인 대체 초안을 쓴다. 사용자에게는 에러가 보이지 않는다.
 
@@ -130,6 +134,11 @@ sudo -u postgres supabase/tests/run.sh
 node e2e/flow.cjs
 ```
 `npm run demo`와 `npm run web`을 띄운 상태에서 실행한다 (Playwright 필요).
+
+```bash
+node e2e/drawing.cjs
+```
+그림일기 흐름(그리기, 나갔다 와도 유지, 되돌리기, 저장, 상세·목록 표시)을 확인한다. 데모 서버를 새로 띄운 뒤 실행한다.
 
 ## 성공 지표
 

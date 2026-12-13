@@ -56,3 +56,23 @@ select complete_session(:'c_session', '남의 것');
 \set ON_ERROR_STOP on
 \echo 'PASS (already_completed and not_found errors above are expected)'
 reset role;
+
+-- 그림일기: 내 일기에만 그림을 붙일 수 있고, 너무 큰 그림은 막힌다
+set role authenticated;
+select set_config('request.jwt.claim.sub', 'cccccccc-0000-0000-0000-000000000003', false) \gset
+update diaries set drawing = '{"v":1,"w":342,"h":280,"strokes":[{"c":"#D9625B","s":8,"p":[1,2,3,4]}]}'::jsonb
+  where session_id = :'c_session';
+select (drawing->'strokes'->0->>'c') = '#D9625B' as drew from diaries where session_id = :'c_session' \gset
+\if :drew \echo 'PASS owner saves drawing' \else \echo 'FAIL' \quit \endif
+select set_config('request.jwt.claim.sub', 'bbbbbbbb-0000-0000-0000-000000000002', false) \gset
+update diaries set drawing = null where session_id = :'c_session';
+\echo 'PASS B drawing update affected 0 rows (see UPDATE 0 above)'
+select set_config('request.jwt.claim.sub', 'cccccccc-0000-0000-0000-000000000003', false) \gset
+\set ON_ERROR_STOP off
+update diaries set drawing = jsonb_build_object('v', 1, 'pad', repeat(md5(random()::text), 40000)) where session_id = :'c_session';
+update diaries set drawing = '[1,2]'::jsonb where session_id = :'c_session';
+\set ON_ERROR_STOP on
+\echo 'PASS (two check violations above are expected: too large, not an object)'
+reset role;
+select drawing is not null as kept from diaries where session_id = :'c_session' \gset
+\if :kept \echo 'PASS drawing untouched by B' \else \echo 'FAIL' \quit \endif

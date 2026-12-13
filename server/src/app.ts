@@ -20,6 +20,8 @@ export function createApp({ authenticate, questioner, drafter = new MockDrafter(
   const app = express();
   app.disable("x-powered-by");
   if (corsOrigins.length > 0) app.use(cors({ origin: corsOrigins }));
+  // 그림일기 그림(획 좌표)은 일기 글보다 커서 이 경로만 한도를 넓힌다. 먼저 파싱되면 아래 64kb 파서는 건너뛴다
+  app.put("/diaries/:id/drawing", express.json({ limit: "600kb" }));
   app.use(express.json({ limit: "64kb" }));
 
   app.get("/health", (_req, res) => {

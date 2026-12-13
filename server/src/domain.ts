@@ -27,11 +27,19 @@ export type Suggestion = {
   created_at: string;
 };
 
+/**
+ * 그림일기 그림. 크레파스 획을 좌표로 저장한다 (이미지가 아니라 벡터라서 작고, 어느 화면 크기에서도 다시 그릴 수 있다).
+ * p는 [x0, y0, x1, y1, ...] 형태이며 좌표는 w×h 캔버스 기준이다.
+ */
+export type DrawingStroke = { c: string; s: number; p: number[] };
+export type Drawing = { v: 1; w: number; h: number; strokes: DrawingStroke[] };
+
 export type Diary = {
   id: string;
   session_id: string;
   user_id: string;
   content: string;
+  drawing: Drawing | null;
   created_at: string;
 };
 
