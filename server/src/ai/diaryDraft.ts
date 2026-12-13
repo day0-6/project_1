@@ -1,4 +1,5 @@
 import { ApiError } from "@google/genai";
+import { isMetaRemark } from "./fallback.js";
 import { modelList, type GenerateFn } from "./gemini.js";
 
 /**
@@ -33,7 +34,8 @@ export interface Drafter {
 
 /** 답변을 순서대로 이어 붙인다. 답변이 없으면 시작 단어 (빈 화면 금지). */
 export function fallbackDraft(input: DraftInput): DiaryDraft {
-  const answers = input.answers.map((a) => a.trim()).filter(Boolean);
+  // 질문이나 앱에 대고 한 말("다시 대답해", "무슨 의미야")은 일기 내용이 아니라 뺀다
+  const answers = input.answers.map((a) => a.trim()).filter((a) => a && !isMetaRemark(a));
   return { content: answers.length > 0 ? answers.join("\n") : input.seedWord, source: "fallback" };
 }
 

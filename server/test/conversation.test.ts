@@ -43,3 +43,18 @@ describe("dailyQuestions", () => {
     for (const q of today) expect(DAILY_QUESTIONS).toContain(q);
   });
 });
+
+describe("예비 질문 (AI 없이)", () => {
+  it("한마디가 문장이면 따옴표로 되묻지 않고, 질문에 대고 한 말에는 오늘 이야기로 돌아간다", async () => {
+    const { pickPresetQuestion } = await import("../src/ai/fallback.js");
+    const seed = "개발이 잘 안돼, 돈도 없고";
+    const first = pickPresetQuestion({ seedWord: seed, history: [{ role: "ai", content: "오늘 마음에 걸린 일이 있어?" }, { role: "user", content: seed }] }, "mock");
+    expect(first.question).not.toContain("'");
+    const meta = pickPresetQuestion(
+      { seedWord: seed, history: [{ role: "ai", content: "q" }, { role: "user", content: seed }, { role: "ai", content: first.question }, { role: "user", content: "?다시 대답해" }] },
+      "mock",
+    );
+    expect(meta.question).not.toContain("다시 대답해");
+    expect(meta.question).toMatch(/오늘/);
+  });
+});
