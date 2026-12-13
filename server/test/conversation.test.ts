@@ -57,4 +57,21 @@ describe("예비 질문 (AI 없이)", () => {
     expect(meta.question).not.toContain("다시 대답해");
     expect(meta.question).toMatch(/오늘/);
   });
+
+describe("예비 질문: 아니·없어 같은 답", () => {
+  it("되묻지 않고 하루의 다른 쪽을 묻는다", async () => {
+    const { pickPresetQuestion, isNothingAnswer } = await import("../src/ai/fallback.js");
+    for (const a of ["아니", "아니, 없어", "없어요", "몰라", "그냥", "딱히 없어"]) expect(isNothingAnswer(a)).toBe(true);
+    for (const a of ["아니 근데 친구가", "알바", "없어진 지갑"]) expect(isNothingAnswer(a)).toBe(false);
+    const first = pickPresetQuestion({ seedWord: "아니", history: [{ role: "ai", content: "오늘 마음에 걸린 일이 있어?" }, { role: "user", content: "아니" }] }, "mock");
+    expect(first.question).not.toContain("아니");
+    expect(first.question).toMatch(/오늘/);
+    const later = pickPresetQuestion(
+      { seedWord: "알바", history: [{ role: "ai", content: "q" }, { role: "user", content: "알바" }, { role: "ai", content: "그때 누가 옆에 있었어?" }, { role: "user", content: "없어" }] },
+      "mock",
+    );
+    expect(later.question).not.toContain("'없어'");
+  });
+});
+
 });
