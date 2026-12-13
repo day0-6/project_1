@@ -2,7 +2,7 @@ import { Router } from "express";
 import { z } from "zod";
 import type { Drafter } from "../ai/diaryDraft.js";
 import type { Questioner } from "../ai/types.js";
-import { DAILY_QUESTIONS, OPENING_QUESTION, type DraftSource, type Message, type Session } from "../domain.js";
+import { DAILY_QUESTIONS, dailyQuestions, OPENING_QUESTION, type DraftSource, type Message, type Session } from "../domain.js";
 import { isStopRequest, shouldSuggestFinish, toDraftInput, toQuestionInput } from "../lib/conversation.js";
 import { ctx, HttpError, idParam, notFound, parseBody } from "../lib/http.js";
 import { SessionAlreadyCompletedError, type Repository } from "../repo/types.js";
@@ -89,6 +89,12 @@ export function sessionsRouter(questioner: Questioner, drafter: Drafter): Router
     await logEventSafely(repo, "session_started");
     const { aiMessage, choices } = await askNext(repo, questioner, session, [opening, seed]);
     res.status(201).json({ session, messages: [opening, seed, aiMessage], choices, suggestFinish: false });
+  });
+
+  // 한마디 화면의 오늘의 질문 (day: 기기 날짜 YYYY-MM-DD)
+  r.get("/daily-questions", async (req, res) => {
+    const day = typeof req.query.day === "string" && /^\d{4}-\d{2}-\d{2}$/.test(req.query.day) ? req.query.day : new Date().toISOString().slice(0, 10);
+    res.json({ questions: dailyQuestions(day) });
   });
 
   // 보관함 / 목록

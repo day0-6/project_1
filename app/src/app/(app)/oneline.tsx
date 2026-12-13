@@ -1,5 +1,5 @@
 import { router } from "expo-router";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { Loading } from "@/components/Centered";
 import { Icon } from "@/components/Icon";
@@ -25,8 +25,24 @@ export default function OneLineScreen() {
   }, []);
   const { state, reload } = useRemote(fetcher);
   const today = todayOf();
-  const questions = copy.dailyQuestions;
-  const [qi, setQi] = useState(() => fromDay(today).getDate() % questions.length);
+  // 날마다 새 질문: 서버가 그날의 질문 순서를 준다. 못 받으면 기본 질문들
+  const [questions, setQuestions] = useState<readonly string[]>(copy.dailyQuestions);
+  const [qi, setQi] = useState(0);
+  useEffect(() => {
+    let active = true;
+    api
+      .dailyQuestions(today)
+      .then(({ questions: qs }) => {
+        if (active && qs.length > 0) {
+          setQuestions(qs);
+          setQi(0);
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [today]);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);

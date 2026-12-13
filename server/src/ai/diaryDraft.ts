@@ -2,18 +2,24 @@ import { ApiError } from "@google/genai";
 import { modelList, type GenerateFn } from "./gemini.js";
 
 /**
- * 절대 원칙 1 — 대화가 끝난 뒤의 일기 초안.
- * AI는 사용자 답변의 순서 정리, "~했다" 문체 변환, 연결어로 잇기만 할 수 있다.
- * 프롬프트로 지시하고, 응답은 checkDraft로 다시 검사한다. 떨어지면 답변을 이어 붙인 대체 초안을 쓴다.
+ * 대화가 끝난 뒤의 일기 초안.
+ * AI는 오늘의 질문부터 마지막 답까지 대화 흐름 전체를 읽고, 사용자가 한 말을 자연스러운 일기 글로 엮는다.
+ * 질문은 답의 뜻을 이해하는 맥락으로만 쓴다 ("누구랑?" "친구" → "친구랑 ~했다").
+ * 사용자가 말하지 않은 사건·감정·교훈은 넣지 않는다 (원칙 1). 응답은 checkDraft로 다시 검사하고, 떨어지면 대체 초안을 쓴다.
  */
 
 export type DraftSource = "ai" | "fallback";
 export type DiaryDraft = { content: string; source: DraftSource };
 
+/** 대화 한 차례: AI 질문과 그에 대한 사용자 답 */
+export type DraftTurn = { question: string; answer: string };
+
 export type DraftInput = {
   seedWord: string;
   /** 시작 단어를 뺀 사용자 답변 (오래된 순) */
   answers: string[];
+  /** 대화 흐름 전체 (오늘의 질문 → 한마디, 이어진 질문 → 답). 있으면 프롬프트와 검사에 맥락으로 쓴다 */
+  dialogue?: DraftTurn[];
 };
 
 /** 초안을 만든다. 절대 throw하지 않는다 — 실패 시 대체 초안을 돌려준다. */
@@ -36,11 +42,15 @@ export function fallbackDraft(input: DraftInput): DiaryDraft {
 // ─────────────────────────────────────────────
 
 export const MAX_DRAFT_LENGTH = 1500;
-const LENGTH_RATIO = 1.8;
-const LENGTH_SLACK = 40;
+/** 자연스러운 문장으로 엮으면 답보다 길어진다. 그래도 사용자가 한 말의 2.5배 + 150자를 넘으면 지어낸 것으로 본다 */
+const LENGTH_RATIO = 2.5;
+const LENGTH_SLACK = 150;
 const MIN_DA_RATIO = 0.6;
-const MAX_NEW_WORDS = 3;
-const MAX_NEW_WORD_RATIO = 0.2;
+/** 대화(질문+답)에 없는 단어: 이 수 또는 전체의 30% 중 큰 쪽까지 허용 */
+const MAX_NEW_WORDS = 6;
+const MAX_NEW_WORD_SHARE = 0.3;
+/** 짧은 글에서도 절반 가까이가 새 말이면 지어낸 것 */
+const MAX_NEW_WORD_RATIO = 0.4;
 
 /**
  * 새 내용 검사에서 빼는 말: 연결어와 일기 문체용 말.
@@ -82,9 +92,16 @@ function isUserWord(word: string, corpus: string): boolean {
   return false;
 }
 
-/** 사용자 답변에 없는 단어들. 연결어·문체용 말은 세지 않는다. */
+/** 사용자가 한 말의 글자 수 (한마디 + 답) */
+function userLength(input: DraftInput): number {
+  const said = input.dialogue ? input.dialogue.map((t) => t.answer) : [input.seedWord, ...input.answers];
+  return said.join("\n").length;
+}
+
+/** 대화(질문과 답)에 없는 단어들. 연결어·문체용 말은 세지 않는다. 질문의 말은 답을 문장으로 만드는 맥락이라 허용한다. */
 export function newWords(draft: string, input: DraftInput): { added: string[]; total: number } {
-  const corpus = [input.seedWord, ...input.answers].join(" ").replace(/\s+/g, "");
+  const dialogue = input.dialogue?.flatMap((t) => [t.question, t.answer]) ?? [];
+  const corpus = [input.seedWord, ...input.answers, ...dialogue].join(" ").replace(/\s+/g, "");
   const counted = words(draft).filter((w) => !IGNORED.has(w));
   return { added: counted.filter((w) => !isUserWord(w, corpus)), total: counted.length };
 }
@@ -116,8 +133,7 @@ export function checkDraft(raw: string, input: DraftInput): DraftCheck {
     .trim();
   if (content.length === 0) return { ok: false, reason: "empty" };
 
-  const answerLength = input.answers.join("\n").length;
-  if (content.length > MAX_DRAFT_LENGTH || content.length > answerLength * LENGTH_RATIO + LENGTH_SLACK) {
+  if (content.length > MAX_DRAFT_LENGTH || content.length > userLength(input) * LENGTH_RATIO + LENGTH_SLACK) {
     return { ok: false, reason: "length" };
   }
   if (/[?？]/.test(content)) return { ok: false, reason: "question" };
@@ -127,7 +143,7 @@ export function checkDraft(raw: string, input: DraftInput): DraftCheck {
   if (all.length === 0 || endsWithDa / all.length < MIN_DA_RATIO) return { ok: false, reason: "style" };
 
   const { added, total } = newWords(content, input);
-  if (added.length > MAX_NEW_WORDS || (total > 0 && added.length / total > MAX_NEW_WORD_RATIO)) {
+  if (added.length > Math.max(MAX_NEW_WORDS, total * MAX_NEW_WORD_SHARE) || (total > 0 && added.length / total > MAX_NEW_WORD_RATIO)) {
     return { ok: false, reason: "new_content" };
   }
   return { ok: true, content };
@@ -152,32 +168,32 @@ export function parseDraftText(text: string | undefined): string | null {
 // 프롬프트
 // ─────────────────────────────────────────────
 
-export const DRAFT_SYSTEM_INSTRUCTION = `너는 일기 앱 '한 마디'의 정리 도우미야. 사용자가 대화에서 한 답변만 가지고 일기 초안을 정리해.
+export const DRAFT_SYSTEM_INSTRUCTION = `너는 일기 앱 '한 마디'의 일기 작가야. 사용자가 오늘 AI와 나눈 대화를 처음부터 끝까지 읽고, 그 하루를 사용자가 직접 쓴 것 같은 자연스러운 일기로 써.
 
-할 수 있는 일은 딱 세 가지야:
-1. 답변의 순서를 자연스럽게 정리하기
-2. 말투를 일기 문체 "~했다"로 바꾸기 (예: "손님이 많았어" → "손님이 많았다")
-3. "그리고", "그러다", "그다음" 같은 연결어로 문장 잇기
+이렇게 써:
+- 대화 흐름과 전체 내용을 파악해서, 일이 일어난 순서대로 하나의 이야기로 엮어.
+- 질문은 답의 뜻을 이해하는 맥락으로 써. 단어만 있는 답도 질문을 보고 완전한 문장으로 만들어.
+  (예: 질문 "누구랑 있었어?" / 답 "친구" → "친구랑 있었다.")
+- 1인칭 일기 문체로, 모든 문장을 "~했다", "~였다"처럼 "다."로 끝내.
+- 문장이 자연스럽게 이어지도록 "그리고", "그러다", "그다음" 같은 연결어를 써. 내용이 바뀌면 문단을 나눠도 돼.
+- 사용자가 쓴 표현과 단어를 최대한 살려.
 
 절대 하지 마:
-- 사용자가 말하지 않은 사건, 감정, 꾸밈말을 넣기
-- 조언, 교훈, 해석, 평가, 다짐을 넣기
+- 사용자가 말하지 않은 사건, 장소, 사람, 감정, 꾸밈말을 지어내기
+- 조언, 교훈, 해석, 평가, 다짐, 위로를 넣기
 - 사용자가 이유를 말하지 않았는데 "그래서", "왜냐하면", "때문에"로 원인과 결과를 만들기
-- 질문하기, 물음표 쓰기
-- 답변보다 길게 늘이기
+- 질문이나 물음표 쓰기
+- 질문만 있고 답이 없는 내용을 일기에 넣기
 
-일기 내용이 아니라 앱이나 질문에 대고 한 말(예: "뭔 소리야", "질문 그만해", "너 질문만 하니")은 빼.
-사용자가 쓴 단어를 최대한 그대로 써.
-답변을 그대로 이어 붙이지 마. 모든 문장의 끝을 반드시 "~다."로 바꿔.
-단어만 있는 답도 "~했다", "~였다", "~이었다"를 붙여 문장으로 만들어.
+일기 내용이 아니라 앱이나 질문에 대고 한 말(예: "뭔 소리야", "무슨 의미야", "질문 그만해", "너 질문만 하니")은 빼.
 
 예시 1)
-답변: 1. 손님이 엄청 많았어 / 2. 사장님이 커피 사 줬어 / 3. 뿌듯
-출력: {"draft": "손님이 엄청 많았다. 그리고 사장님이 커피 사 줬다. 뿌듯했다."}
+대화: 오늘 고마웠던 사람은? → 친구 | 친구랑 어디 있었어? → 카페 | 거기서 무슨 얘기 했어? → 고민 | 어떤 고민이었는지 말해 줄래? → 무슨 의미야
+출력: {"draft": "오늘 고마웠던 사람은 친구였다. 친구랑 카페에 있었다. 거기서 고민 얘기를 했다."}
 
 예시 2)
-답변: 1. 친구 / 2. 장난침 / 3. 뭔 소리야 / 4. 웃겼지 / 5. 모르겠어
-출력: {"draft": "친구였다. 장난쳤다. 웃겼다. 모르겠다."}
+대화: 오늘 가장 좋았던 순간은? → 알바 끝나고 | 알바하면서 어땠어? → 손님이 엄청 많았어 | 그러다 무슨 일 있었어? → 사장님이 커피 사 줬어 | 그때 기분은? → 뿌듯
+출력: {"draft": "오늘 가장 좋았던 순간은 알바 끝나고였다. 알바하면서 손님이 엄청 많았다. 그러다 사장님이 커피를 사 줬다. 뿌듯했다."}
 
 출력은 JSON 하나만: {"draft": "..."}`;
 
@@ -188,10 +204,12 @@ export const DRAFT_RESPONSE_JSON_SCHEMA = {
 } as const;
 
 export function buildDraftPrompt(input: DraftInput): string {
+  if (input.dialogue && input.dialogue.length > 0) {
+    const lines = input.dialogue.flatMap((t, i) => [`${i + 1}. 질문: ${t.question}`, `   답: ${t.answer}`]);
+    return ["오늘의 대화 (나눈 순서):", ...lines, "", "이 대화 전체를 바탕으로 오늘의 일기를 JSON으로 줘."].join("\n");
+  }
   const lines = input.answers.map((a, i) => `${i + 1}. ${a}`);
-  return [`시작 단어: ${input.seedWord}`, "", "사용자 답변 (말한 순서):", ...lines, "", "이 답변만으로 일기 초안을 JSON으로 줘."].join(
-    "\n",
-  );
+  return [`시작 단어: ${input.seedWord}`, "", "사용자 답변 (말한 순서):", ...lines, "", "이 답변으로 오늘의 일기를 JSON으로 줘."].join("\n");
 }
 
 // ─────────────────────────────────────────────
@@ -236,7 +254,7 @@ export class GeminiDrafter implements Drafter {
           signal: controller.signal,
           systemInstruction: DRAFT_SYSTEM_INSTRUCTION,
           responseJsonSchema: DRAFT_RESPONSE_JSON_SCHEMA,
-          temperature: 0.2,
+          temperature: 0.4,
         });
       } catch (err) {
         const status = err instanceof ApiError ? err.status : controller.signal.aborted ? "timeout" : "network";

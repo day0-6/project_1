@@ -44,6 +44,7 @@ export const api = {
   /** question: 한마디 화면에서 고른 오늘의 질문 (없으면 기본 첫 질문) */
   startSession: (seedWord: string, question?: string) =>
     request<Conversation>("POST", "/sessions", question ? { seedWord, question } : { seedWord }),
+  dailyQuestions: (day: string) => request<{ questions: string[] }>("GET", `/sessions/daily-questions?day=${day}`),
   getSession: (id: string) => request<Omit<Conversation, "choices">>("GET", `/sessions/${id}`),
   resumeSession: (id: string) => request<Conversation>("POST", `/sessions/${id}/resume`),
   sendMessage: (id: string, content: string) => request<Turn>("POST", `/sessions/${id}/messages`, { content }),

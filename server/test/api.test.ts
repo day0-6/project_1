@@ -379,6 +379,11 @@ describe("한마디: 오늘의 질문", () => {
     expect(res.status).toBe(201);
     expect(res.body.messages[0].content).toBe("오늘 가장 좋았던 순간은?");
   });
+  it("그날의 질문 5개를 준다", async () => {
+    const res = await request(app).get("/sessions/daily-questions?day=2026-12-13").set(A);
+    expect(res.status).toBe(200);
+    expect(res.body.questions).toHaveLength(5);
+  });
   it("목록에 없는 질문은 400", async () => {
     expect((await request(app).post("/sessions").set(A).send({ seedWord: "a", question: "아무 말" })).status).toBe(400);
   });

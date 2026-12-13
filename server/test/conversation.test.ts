@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { isStopRequest } from "../src/lib/conversation.js";
+import { dailyQuestions, DAILY_QUESTIONS } from "../src/domain.js";
+import { isStopRequest, toDraftInput } from "../src/lib/conversation.js";
 
 describe("isStopRequest", () => {
   it.each(["이제 그만해", "그만", "됐어", "그만 물어봐", "질문 그만해!!", "여기까지 할래", "끝", "아니 그만하라고", "제발 그만ㅠㅠ", "Stop"])(
@@ -10,4 +11,35 @@ describe("isStopRequest", () => {
     "일기 내용일 수 있는 말: %s",
     (text) => expect(isStopRequest(text)).toBe(false),
   );
+});
+
+describe("toDraftInput", () => {
+  it("대화 흐름 전체를 질문→답으로 묶고, 공감 줄은 빼고 질문만, 그만 요청은 뺀다", () => {
+    const at = "2026-12-13T00:00:00Z";
+    const m = (role: "ai" | "user", content: string) => ({ id: content, session_id: "s", role, content, created_at: at });
+    const session = { id: "s", user_id: "u", seed_word: "친구", status: "in_progress" as const, created_at: at, updated_at: at };
+    const input = toDraftInput(session, [
+      m("ai", "오늘 고마웠던 사람은?"),
+      m("user", "친구"),
+      m("ai", "친구가 고마웠구나.\n친구랑 어디 있었어?"),
+      m("user", "카페"),
+      m("ai", "거기서 뭐 했어?"),
+      m("user", "이제 그만해"),
+    ]);
+    expect(input.dialogue).toEqual([
+      { question: "오늘 고마웠던 사람은?", answer: "친구" },
+      { question: "친구랑 어디 있었어?", answer: "카페" },
+    ]);
+    expect(input.answers).toEqual(["카페"]);
+  });
+});
+
+describe("dailyQuestions", () => {
+  it("날마다 맨 앞 질문이 바뀌고, 모두 목록 안의 서로 다른 질문", () => {
+    const firsts = new Set(Array.from({ length: 10 }, (_, i) => dailyQuestions(`2026-12-${String(i + 10).padStart(2, "0")}`)[0]));
+    expect(firsts.size).toBe(10);
+    const today = dailyQuestions("2026-12-13");
+    expect(new Set(today).size).toBe(5);
+    for (const q of today) expect(DAILY_QUESTIONS).toContain(q);
+  });
 });

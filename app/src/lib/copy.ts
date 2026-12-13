@@ -119,7 +119,7 @@ export const copy = {
   oneLineSubtitle: "하루를 한 문장으로",
   oneLineTitle: "한마디",
   todaysQuestion: "오늘의 질문",
-  /** 서버 DAILY_QUESTIONS와 같아야 한다 (server/src/domain.ts) */
+  /** 서버에서 오늘의 질문을 못 받았을 때만 쓴다. 서버 DAILY_QUESTIONS 안에 있어야 한다 (server/src/domain.ts) */
   dailyQuestions: [
     "오늘 가장 좋았던 순간은?",
     "오늘을 한 단어로 표현한다면?",
