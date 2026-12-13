@@ -13,6 +13,8 @@ export type GenerateFn = (args: {
   systemInstruction?: string;
   responseJsonSchema?: object;
   temperature?: number;
+  /** 생략하면 질문용 (짧은 JSON 하나라 400) */
+  maxOutputTokens?: number;
 }) => Promise<string | undefined>;
 
 export function createGenaiGenerate(apiKey: string): GenerateFn {
@@ -21,7 +23,7 @@ export function createGenaiGenerate(apiKey: string): GenerateFn {
   // 모델이 이 설정을 거부(400)하면 그다음부터는 빼고 보낸다.
   const noThinkingConfig = new Set<string>();
   type Args = Parameters<GenerateFn>[0];
-  const call = ({ model, prompt, signal, systemInstruction, responseJsonSchema, temperature }: Args, thinking: boolean) =>
+  const call = ({ model, prompt, signal, systemInstruction, responseJsonSchema, temperature, maxOutputTokens }: Args, thinking: boolean) =>
     ai.models.generateContent({
       model,
       contents: prompt,
@@ -30,7 +32,8 @@ export function createGenaiGenerate(apiKey: string): GenerateFn {
         responseMimeType: "application/json",
         responseJsonSchema: responseJsonSchema ?? RESPONSE_JSON_SCHEMA,
         temperature: temperature ?? 0.8,
-        maxOutputTokens: 2048,
+        // JSON 모드에서 모델이 끝없이 공백을 내며 시간을 다 쓰는 일이 있어 출력 길이를 짧게 막는다
+        maxOutputTokens: maxOutputTokens ?? 400,
         ...(thinking ? { thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL } } : {}),
         abortSignal: signal,
       },
@@ -38,8 +41,15 @@ export function createGenaiGenerate(apiKey: string): GenerateFn {
   return async (args) => {
     const { model } = args;
     const thinking = !noThinkingConfig.has(model) && /^gemini-[3-9]/.test(model);
+    const started = Date.now();
     try {
-      return (await call(args, thinking)).text;
+      const res = await call(args, thinking);
+      // 느린 원인을 찾을 수 있게 걸린 시간과 끝난 이유만 남긴다 (사용자 글은 남기지 않음)
+      const finish = res.candidates?.[0]?.finishReason ?? "?";
+      const tokens = res.usageMetadata?.candidatesTokenCount ?? "?";
+      const thoughts = res.usageMetadata?.thoughtsTokenCount ?? 0;
+      console.log(`[ai] ${model} ${Date.now() - started}ms · ${finish} · 출력 ${tokens}토큰 · 생각 ${thoughts}토큰`);
+      return res.text;
     } catch (err) {
       if (!(thinking && err instanceof ApiError && err.status === 400)) throw err;
       noThinkingConfig.add(model);

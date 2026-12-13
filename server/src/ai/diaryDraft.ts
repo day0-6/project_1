@@ -291,6 +291,7 @@ export class GeminiDrafter implements Drafter {
           systemInstruction: DRAFT_SYSTEM_INSTRUCTION,
           responseJsonSchema: DRAFT_RESPONSE_JSON_SCHEMA,
           temperature: 0.4,
+          maxOutputTokens: 2000,
         });
       } catch (err) {
         const status = err instanceof ApiError ? err.status : controller.signal.aborted ? "timeout" : "network";
