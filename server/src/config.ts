@@ -13,7 +13,7 @@ const EnvSchema = z
     MOCK_AI: boolString,
     GEMINI_API_KEY: z.string().optional(),
     GEMINI_MODEL: z.string().optional(),
-    AI_TIMEOUT_MS: z.coerce.number().int().positive().default(8000),
+    AI_TIMEOUT_MS: z.coerce.number().int().positive().default(20000),
     AI_DRAFT_RETRIES: z.coerce.number().int().min(0).max(3).default(0),
     CORS_ORIGINS: z.string().optional(),
   })

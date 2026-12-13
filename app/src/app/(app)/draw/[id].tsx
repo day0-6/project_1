@@ -1,23 +1,25 @@
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import { Button } from "@/components/Button";
 import { Loading } from "@/components/Centered";
 import { CrayonCanvas } from "@/components/CrayonCanvas";
 import { Notice } from "@/components/Notice";
 import { Question } from "@/components/Question";
 import { Screen } from "@/components/Screen";
+import { TopBar } from "@/components/TopBar";
 import { api } from "@/lib/api";
 import { copy } from "@/lib/copy";
 import { countNumbers, CRAYONS, emptyDrawing, MAX_NUMBERS, SIZES } from "@/lib/crayon";
 import { localDrawing } from "@/lib/localDrawing";
+import { NEW_DIARY } from "@/lib/localWrite";
 import { colors, font, radius, space } from "@/lib/theme";
 import type { Drawing, DrawingStroke } from "@/lib/types";
 import { userMessageFor } from "@/lib/userMessage";
 
-/** 그림일기: 완성한 일기에 크레파스 그림을 붙인다 */
+/** 그림일기: 일기에 크레파스 그림을 붙인다. id가 "new"면 쓰는 중인 새 일기의 그림 (기기에만 두고 일기와 함께 저장) */
 export default function DrawScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  const isNew = id === NEW_DIARY;
   const [drawing, setDrawing] = useState<Drawing | null>(null);
   const [seedWord, setSeedWord] = useState("");
   const [color, setColor] = useState<string>(CRAYONS[0].hex);
@@ -29,8 +31,12 @@ export default function DrawScreen() {
   async function load() {
     setLoadFailed(false);
     try {
+      if (isNew) {
+        setDrawing((await localDrawing.get(id)) ?? emptyDrawing());
+        return;
+      }
       const [saved, { diary }] = await Promise.all([localDrawing.get(id), api.getDiary(id)]);
-      setSeedWord(diary.seed_word);
+      setSeedWord(diary.title ?? diary.seed_word);
       setDrawing(saved ?? diary.drawing ?? emptyDrawing());
     } catch {
       setLoadFailed(true);
@@ -62,6 +68,12 @@ export default function DrawScreen() {
     setSaving(true);
     setNotice(null);
     try {
+      if (isNew) {
+        // 새 일기: 그림은 기기에 둔 채 쓰기 화면으로 돌아가고, 일기를 저장할 때 함께 저장된다
+        await localDrawing.set(id, drawing);
+        later();
+        return;
+      }
       await api.saveDrawing(id, drawing);
       await localDrawing.clear(id);
       if (router.canGoBack()) router.back();
@@ -71,6 +83,11 @@ export default function DrawScreen() {
     } finally {
       setSaving(false);
     }
+  }
+
+  function later() {
+    if (router.canGoBack()) router.back();
+    else router.dismissTo("/");
   }
 
   if (loadFailed) {
@@ -93,7 +110,8 @@ export default function DrawScreen() {
   const sizeInfo = SIZES[size] ?? SIZES[1];
 
   return (
-    <Screen>
+    <Screen padded={false}>
+      <TopBar left={copy.drawLater} onLeft={later} title={copy.drawTitle} right={copy.saveShort} onRight={() => void save()} rightBusy={saving} />
       <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
         <Question>{copy.drawQuestion}</Question>
         {seedWord ? <Text style={styles.seed}>{seedWord}</Text> : null}
@@ -151,16 +169,12 @@ export default function DrawScreen() {
         <Text style={styles.hint}>{copy.drawHint}</Text>
         {notice ? <Notice message={notice} /> : null}
       </ScrollView>
-      <View style={styles.actions}>
-        <Button label={copy.drawSave} onPress={() => void save()} loading={saving} />
-        <Button label={copy.drawLater} variant="quiet" onPress={() => (router.canGoBack() ? router.back() : router.dismissTo("/"))} />
-      </View>
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  scroll: { paddingBottom: space.md, gap: space.md },
+  scroll: { paddingHorizontal: space.lg, paddingTop: space.sm, paddingBottom: space.lg, gap: space.md },
   seed: { marginTop: -space.md, color: colors.subtle, fontSize: font.small },
   palette: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-end", minHeight: 44 },
   crayonHit: { width: 36, height: 44, alignItems: "center", justifyContent: "flex-end" },
@@ -170,10 +184,8 @@ const styles = StyleSheet.create({
   tool: {
     minHeight: 44,
     paddingHorizontal: space.md,
-    borderRadius: radius.md,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
+    borderRadius: radius.pill,
+    backgroundColor: colors.muted,
     flexDirection: "row",
     alignItems: "center",
     gap: space.sm,
@@ -181,5 +193,4 @@ const styles = StyleSheet.create({
   toolLabel: { color: colors.text, fontSize: font.small, fontWeight: "600" },
   off: { opacity: 0.4 },
   hint: { color: colors.subtle, fontSize: font.small, lineHeight: 20 },
-  actions: { gap: space.sm },
 });

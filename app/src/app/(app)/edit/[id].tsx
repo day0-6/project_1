@@ -1,17 +1,18 @@
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
-import { ScrollView, StyleSheet, Text, View } from "react-native";
-import { Button } from "@/components/Button";
+import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { Loading } from "@/components/Centered";
-import { Field } from "@/components/Field";
+import { ChipRow, MoodPicker } from "@/components/MoodPicker";
 import { Notice } from "@/components/Notice";
 import { Question } from "@/components/Question";
 import { Screen } from "@/components/Screen";
+import { TopBar } from "@/components/TopBar";
 import { api } from "@/lib/api";
 import { ApiError } from "@/lib/apiError";
 import { copy } from "@/lib/copy";
 import { localDraft } from "@/lib/localDraft";
-import type { DraftSuggestion } from "@/lib/types";
+import { dayWithWeekday, today } from "@/lib/day";
+import { WEATHERS, type DraftSuggestion, type Mood, type Weather } from "@/lib/types";
 import { colors, font, space } from "@/lib/theme";
 import { userMessageFor } from "@/lib/userMessage";
 
@@ -23,6 +24,10 @@ export default function EditScreen() {
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
+  // 사용자가 직접 고르는 것들 (안 골라도 된다)
+  const [title, setTitle] = useState("");
+  const [mood, setMood] = useState<Mood | null>(null);
+  const [weather, setWeather] = useState<Weather | null>(null);
 
   async function loadDraft() {
     setLoadFailed(false);
@@ -32,6 +37,8 @@ export default function EditScreen() {
       setSeedWord(server.seedWord);
       setSource(server.draft.source);
       setText(saved ?? server.draft.content);
+      // 내용에 맞춘 추천 제목. 사용자가 이미 고쳤으면 덮어쓰지 않는다
+      setTitle((t) => t || server.draft.title || "");
     } catch {
       setLoadFailed(true);
     }
@@ -54,6 +61,10 @@ export default function EditScreen() {
     try {
       const { diary } = await api.complete(id, text);
       await localDraft.clear(id);
+      if (title.trim() || mood || weather) {
+        // 일기는 이미 저장됐다. 제목·기분·날씨는 실패해도 일기 보기에서 고칠 수 있다
+        await api.updateDiary(diary.id, { title: title.trim() || null, mood, weather }).catch(() => undefined);
+      }
       router.dismissAll();
       router.push({ pathname: "/diaries/[id]", params: { id: diary.id } });
     } catch (err) {
@@ -80,33 +91,63 @@ export default function EditScreen() {
   if (text === null) return <Loading />;
 
   return (
-    <Screen>
+    <Screen padded={false}>
+      <TopBar left={copy.backToChat} onLeft={() => router.back()} title={dayWithWeekday(today())} right={copy.saveShort} onRight={() => void save()} rightDisabled={!text.trim()} rightBusy={saving} />
       <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
-        {seedWord ? <Text style={styles.seed}>{seedWord}</Text> : null}
+        {seedWord ? <Text style={styles.seed}>“{seedWord}”</Text> : null}
         <Question>{copy.editTitle[source]}</Question>
-        <Field
+        <Text style={styles.label}>{copy.titleSuggested}</Text>
+        <TextInput
+          value={title}
+          onChangeText={setTitle}
+          placeholder={copy.titleOptional}
+          placeholderTextColor={colors.placeholder}
+          accessibilityLabel={copy.titlePlaceholder}
+          maxLength={60}
+          style={[styles.title, web]}
+        />
+        <TextInput
           value={text}
           onChangeText={change}
           multiline
           placeholder={copy.editPlaceholder}
+          placeholderTextColor={colors.placeholder}
           accessibilityLabel="일기 내용"
-          style={styles.editor}
+          style={[styles.editor, web]}
           textAlignVertical="top"
         />
+        <MoodPicker value={mood} onChange={setMood} />
+        <View style={styles.extra}>
+          <Text style={styles.label}>{copy.weather}</Text>
+          <ChipRow items={WEATHERS} value={weather} onChange={setWeather} label={copy.weather} />
+        </View>
         {notice ? <Notice message={notice} /> : null}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ disabled: !text.trim() || saving, busy: saving }}
+          disabled={!text.trim() || saving}
+          onPress={() => void save()}
+          style={({ pressed }) => [styles.save, (!text.trim() || saving) && styles.off, pressed && styles.pressed]}
+        >
+          <Text style={styles.saveText}>{saving ? "…" : copy.save}</Text>
+        </Pressable>
       </ScrollView>
-      <View style={styles.actions}>
-        <Button label={copy.save} onPress={save} disabled={!text.trim()} loading={saving} />
-        <Button label={copy.backToChat} variant="quiet" onPress={() => router.back()} disabled={saving} />
-      </View>
     </Screen>
   );
 }
 
+const web = Platform.OS === "web" ? { outlineWidth: 0 } : null;
+
 const styles = StyleSheet.create({
   center: { flex: 1, justifyContent: "center" },
-  scroll: { paddingBottom: space.lg },
-  seed: { color: colors.accent, fontWeight: "700", fontSize: font.small, marginBottom: space.sm },
-  editor: { minHeight: 220, lineHeight: 26, paddingTop: space.md },
-  actions: { gap: space.sm, paddingTop: space.sm },
+  scroll: { paddingHorizontal: space.lg, paddingTop: space.md, paddingBottom: space.xl, gap: 22 },
+  seed: { color: colors.subtle, fontWeight: "600", fontSize: font.small, marginBottom: -space.md },
+  editor: { minHeight: 200, fontSize: 16, lineHeight: 29, color: colors.body, padding: 16, borderRadius: 16, backgroundColor: colors.muted, marginTop: -space.sm },
+  extra: { gap: 10 },
+  label: { fontSize: 13, fontWeight: "500", color: colors.subtle },
+  title: { height: 48, paddingHorizontal: 16, borderRadius: 24, backgroundColor: colors.muted, fontSize: 15, color: colors.text },
+  save: { height: 52, borderRadius: 26, backgroundColor: colors.accent, alignItems: "center", justifyContent: "center" },
+  saveText: { color: colors.onAccent, fontSize: 15, fontWeight: "600" },
+  off: { opacity: 0.35 },
+  pressed: { opacity: 0.8 },
 });

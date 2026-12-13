@@ -2,7 +2,7 @@
  * 메모리 저장소 — 테스트와 로컬 데모(scripts/demo.ts) 전용. 운영 서버(src/index.ts)에서는 쓰지 않는다.
  */
 import { randomUUID } from "node:crypto";
-import type { Diary, DiaryWithSeed, Drawing, DraftSource, EventType, Message, MessageRole, Session, SessionStatus, SessionSummary, Suggestion } from "../domain.js";
+import type { Diary, DiaryPatch, DiaryWithSeed, Drawing, NewDiary, DraftSource, EventType, Message, MessageRole, Session, SessionStatus, SessionSummary, Suggestion } from "../domain.js";
 import { SessionAlreadyCompletedError, type Authenticator, type Repository } from "./types.js";
 
 /** 테스트용 저장소. 사용자별로 걸러서 RLS를 흉내 낸다. */
@@ -10,7 +10,7 @@ export class MemoryStore {
   sessions: Session[] = [];
   messages: Message[] = [];
   suggestions: (Suggestion & { session_id: string })[] = [];
-  diaries: Diary[] = [];
+  diaries: (Diary & { photo: string | null })[] = [];
   events: { user_id: string; type: EventType; source?: DraftSource }[] = [];
   private clock = Date.parse("2026-11-10T00:00:00Z");
   private realTime = false;
@@ -81,14 +81,61 @@ export class MemoryRepository implements Repository {
     const s = this.own(sessionId);
     if (!s) throw new Error("session_not_found");
     if (s.status === "completed") throw new SessionAlreadyCompletedError();
-    const d: Diary = { id: randomUUID(), session_id: sessionId, user_id: this.userId, content, drawing: null, created_at: this.store.now() };
+    const d = this.newRow({ content }, sessionId);
     this.store.diaries.push(d);
     s.status = "completed";
     this.store.events.push({ user_id: this.userId, type: "diary_completed" });
-    return { ...d };
+    return this.strip(d);
+  }
+  private newRow(input: NewDiary, sessionId: string | null): Diary & { photo: string | null } {
+    const photo = input.photo ?? null;
+    return {
+      id: randomUUID(), session_id: sessionId, user_id: this.userId, content: input.content, drawing: input.drawing ?? null,
+      title: input.title ?? null, mood: input.mood ?? null, weather: input.weather ?? null, place: input.place ?? null, day: input.day ?? null,
+      favorite: false, photo, has_photo: photo !== null, created_at: this.store.now(),
+    };
+  }
+  private strip(d: Diary & { photo?: string | null }): Diary {
+    const { photo: _photo, ...rest } = d;
+    return { ...rest };
   }
   private withSeed(d: Diary): DiaryWithSeed {
-    return { ...d, seed_word: this.store.sessions.find((s) => s.id === d.session_id)?.seed_word ?? "" };
+    return { ...this.strip(d), seed_word: this.store.sessions.find((s) => s.id === d.session_id)?.seed_word ?? "" };
+  }
+  private mine(id: string) {
+    return this.store.diaries.find((x) => x.id === id && x.user_id === this.userId);
+  }
+  async createDiary(input: NewDiary) {
+    const d = this.newRow(input, null);
+    this.store.diaries.push(d);
+    return this.withSeed(d);
+  }
+  async updateDiary(id: string, patch: DiaryPatch) {
+    const d = this.mine(id);
+    if (!d) return null;
+    Object.assign(d, patch);
+    return this.withSeed(d);
+  }
+  async deleteDiary(id: string) {
+    const d = this.mine(id);
+    if (!d) return false;
+    this.store.diaries = this.store.diaries.filter((x) => x !== d);
+    if (d.session_id) {
+      this.store.sessions = this.store.sessions.filter((s) => s.id !== d.session_id);
+      this.store.messages = this.store.messages.filter((m) => m.session_id !== d.session_id);
+    }
+    return true;
+  }
+  async getPhoto(id: string) {
+    const d = this.mine(id);
+    return d ? d.photo : undefined;
+  }
+  async setPhoto(id: string, photo: string | null) {
+    const d = this.mine(id);
+    if (!d) return null;
+    d.photo = photo;
+    d.has_photo = photo !== null;
+    return this.withSeed(d);
   }
   async listDiaries() {
     return this.store.diaries

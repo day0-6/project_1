@@ -1,5 +1,5 @@
 import { ActivityIndicator, Pressable, StyleSheet, Text } from "react-native";
-import { colors, font, radius, space } from "@/lib/theme";
+import { colors, radius, space } from "@/lib/theme";
 
 type Props = {
   label: string;
@@ -25,7 +25,7 @@ export function Button({ label, onPress, disabled = false, loading = false, vari
       ]}
     >
       {loading ? (
-        <ActivityIndicator color={variant === "primary" ? colors.surface : colors.accent} />
+        <ActivityIndicator color={variant === "primary" ? colors.onAccent : colors.accent} />
       ) : (
         <Text style={[styles.label, variant === "primary" ? styles.primaryLabel : styles.quietLabel]}>{label}</Text>
       )}
@@ -34,12 +34,12 @@ export function Button({ label, onPress, disabled = false, loading = false, vari
 }
 
 const styles = StyleSheet.create({
-  base: { minHeight: 50, borderRadius: radius.md, alignItems: "center", justifyContent: "center", paddingHorizontal: space.lg },
+  base: { minHeight: 52, borderRadius: radius.pill, alignItems: "center", justifyContent: "center", paddingHorizontal: space.lg },
   primary: { backgroundColor: colors.accent },
   quiet: { backgroundColor: colors.accentSoft },
   inactive: { opacity: 0.45 },
   pressed: { opacity: 0.8 },
-  label: { fontSize: font.body, fontWeight: "600" },
-  primaryLabel: { color: colors.surface },
+  label: { fontSize: 15, fontWeight: "600" },
+  primaryLabel: { color: colors.onAccent },
   quietLabel: { color: colors.accent },
 });

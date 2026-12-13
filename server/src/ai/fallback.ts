@@ -32,10 +32,24 @@ const ECHO_QUESTIONS: ReadonlyArray<(answer: string) => Preset> = [
 ];
 const MAX_ECHO_LENGTH = 10;
 
+/** 일기 내용이 아니라 질문이나 앱에 대고 한 말 ("다시 대답해", "뭔 소리야", "너의 답") */
+const META = /(대답\s*해|다시\s*말해|뭔\s*소리|무슨\s*소리|무슨\s*의미|뭔\s*말이야|질문이\s*이상|질문\s*그만|너\s*질문만|너의\s*답|니\s*답|ㄷ답|장난해)/;
+export function isMetaRemark(answer: string): boolean {
+  const a = answer.trim();
+  return a.length <= 20 && META.test(a);
+}
+
+/** 답이 질문이나 앱에 대한 말일 때: 되묻지 않고 오늘 이야기로 돌아간다 */
+const BACK_TO_DAY: ReadonlyArray<Preset> = [
+  { question: "질문이 엉뚱했지? 오늘 있었던 일 하나만 편하게 말해 줄래?", choices: [] },
+  { question: "다른 걸 물어볼게. 오늘 가장 오래 한 일은 뭐야?", choices: [] },
+  { question: "오늘 누구랑 가장 많이 이야기했어?", choices: ["혼자", "친구", "가족"] },
+];
+
 /** 따옴표 안에 넣어도 자연스러운 짧은 답이면 돌려준다 */
 function echoable(answer: string | undefined): string | null {
   const a = (answer ?? "").replace(/['"‘’“”]/g, "").trim();
-  if (a.length === 0 || a.length > MAX_ECHO_LENGTH) return null;
+  if (a.length === 0 || a.length > MAX_ECHO_LENGTH || isMetaRemark(a)) return null;
   if (/[?!.,~…]/.test(a) || a.split(/\s+/).length > 2) return null;
   return a;
 }
@@ -77,12 +91,19 @@ export function pickPresetQuestion(
   const turn = answerCount(input);
   // 첫 user 메시지는 시작 단어 → 그 직후에는 시작 단어를 활용한 질문
   const isFirst = turn <= 1;
-  const lastAnswer = echoable([...input.history].reverse().find((m) => m.role === "user")?.content);
-  const presets = isFirst
-    ? FIRST_QUESTIONS.map((f) => f(input.seedWord))
-    : lastAnswer
-      ? ECHO_QUESTIONS.map((f) => f(lastAnswer))
-      : [...FOLLOW_UP_QUESTIONS];
+  const rawLast = [...input.history].reverse().find((m) => m.role === "user")?.content ?? "";
+  const lastAnswer = echoable(rawLast);
+  // 한마디가 문장이면 따옴표로 되묻지 않는다 ("'개발이 잘 안돼, 돈도 없고' 하면…"은 어색하다)
+  const seed = echoable(input.seedWord);
+  const presets = !isFirst && isMetaRemark(rawLast)
+    ? [...BACK_TO_DAY]
+    : isFirst
+      ? seed
+        ? FIRST_QUESTIONS.map((f) => f(seed))
+        : [...FOLLOW_UP_QUESTIONS]
+      : lastAnswer
+        ? ECHO_QUESTIONS.map((f) => f(lastAnswer))
+        : [...FOLLOW_UP_QUESTIONS];
   const index = rng ? Math.floor(rng() * presets.length) : turn;
   const picked = pickUnused(presets, asked, index);
   return { reaction: "", question: picked.question, choices: [...picked.choices], source };

@@ -83,7 +83,7 @@ describe("대화 → 초안 → 완성", () => {
 
     const draft = await suggest(session.id);
     expect(draft.status).toBe(200);
-    expect(draft.body).toEqual({ seedWord: "알바", draft: { content: answers.join("\n"), source: "fallback" } });
+    expect(draft.body).toEqual({ seedWord: "알바", draft: { content: answers.join("\n"), source: "fallback", title: "알바" } });
 
     const done = await request(app).post(`/sessions/${session.id}/complete`).set(A).send({ content: "오늘 알바는 바빴지만 뿌듯했다." });
     expect(done.status).toBe(201);
@@ -107,7 +107,7 @@ describe("대화 → 초안 → 완성", () => {
   it("답변이 없으면 초안은 시작 단어 (빈 화면 금지)", async () => {
     const { session } = await startSession("비");
     const draft = await suggest(session.id);
-    expect(draft.body.draft).toEqual({ content: "비", source: "fallback" });
+    expect(draft.body.draft).toEqual({ content: "비", source: "fallback", title: "비" });
   });
 });
 
@@ -136,7 +136,7 @@ describe("그만하자는 답", () => {
 
 describe("POST /sessions/:id/suggestion", () => {
   const aiDrafter = (content: string): Drafter & { calls: number } => {
-    const d = { calls: 0, draft: async () => (d.calls++, { content, source: "ai" as const }) };
+    const d = { calls: 0, draft: async () => (d.calls++, { content, source: "ai" as const, title: "손님 많은 알바" }) };
     return d;
   };
 
@@ -147,8 +147,8 @@ describe("POST /sessions/:id/suggestion", () => {
     await request(app).post(`/sessions/${session.id}/messages`).set(A).send({ content: "손님이 엄청 많았어" });
     const res = await suggest(session.id);
     expect(res.status).toBe(200);
-    expect(res.body.draft).toEqual({ content: "손님이 엄청 많았다.", source: "ai" });
-    expect(store.suggestions).toMatchObject([{ session_id: session.id, content: "손님이 엄청 많았다.", source: "ai" }]);
+    expect(res.body.draft).toEqual({ content: "손님이 엄청 많았다.", source: "ai", title: "손님 많은 알바" });
+    expect(store.suggestions).toMatchObject([{ session_id: session.id, source: "ai" }]);
     expect(store.events.at(-1)).toEqual({ user_id: "user-a", type: "draft_generated", source: "ai" });
   });
 
@@ -169,8 +169,9 @@ describe("POST /sessions/:id/suggestion", () => {
     const { session } = await startSession();
     await request(app).post(`/sessions/${session.id}/messages`).set(A).send({ content: "손님이 많았어" });
     await suggest(session.id);
-    await suggest(session.id);
+    const again = await suggest(session.id);
     expect(drafter.calls).toBe(1);
+    expect(again.body.draft).toEqual({ content: "손님이 많았다.", source: "ai", title: "손님 많은 알바" });
     expect(store.events.filter((e) => e.type === "draft_generated")).toHaveLength(1);
 
     await request(app).post(`/sessions/${session.id}/messages`).set(A).send({ content: "커피를 마셨어" });
@@ -318,5 +319,73 @@ describe("그림일기", () => {
     expect((await request(app).put(`/diaries/${id}/drawing`).set(B).send({ drawing })).status).toBe(404);
     expect((await request(app).delete(`/diaries/${id}/drawing`).set(B)).status).toBe(404);
     expect((await request(app).get(`/diaries/${id}`).set(A)).body.diary.drawing).toBeNull();
+  });
+});
+
+describe("직접 쓰는 일기", () => {
+  const photo = "data:image/jpeg;base64," + "A".repeat(2000);
+
+  it("대화 없이 쓰고, 목록에는 사진 없이 has_photo만", async () => {
+    const res = await request(app)
+      .post("/diaries")
+      .set(A)
+      .send({ content: " 첫눈이 왔다. ", title: "첫눈", mood: "좋음", weather: "눈", place: "집 앞", day: "2026-12-02", photo });
+    expect(res.status).toBe(201);
+    const d = res.body.diary;
+    expect(d).toMatchObject({ content: "첫눈이 왔다.", title: "첫눈", mood: "좋음", weather: "눈", place: "집 앞", day: "2026-12-02", session_id: null, seed_word: "", favorite: false, has_photo: true });
+    expect(d.photo).toBeUndefined();
+    const list = (await request(app).get("/diaries").set(A)).body.diaries;
+    expect(list[0].photo).toBeUndefined();
+    expect((await request(app).get(`/diaries/${d.id}/photo`).set(A)).body.photo).toBe(photo);
+    expect((await request(app).get(`/diaries/${d.id}/photo`).set(B)).status).toBe(404);
+  });
+
+  it("그림을 함께 저장할 수 있다", async () => {
+    const drawing = { v: 1, w: 342, h: 280, strokes: [{ c: "#111111", s: 4, p: [1, 2, 3, 4] }] };
+    const res = await request(app).post("/diaries").set(A).send({ content: "그렸다.", drawing });
+    expect(res.status).toBe(201);
+    expect(res.body.diary.drawing.strokes).toHaveLength(1);
+  });
+
+  it("기분·날씨는 정해진 값만, 본문은 필수", async () => {
+    expect((await request(app).post("/diaries").set(A).send({ content: "a", mood: "행복" })).status).toBe(400);
+    expect((await request(app).post("/diaries").set(A).send({ content: "a", weather: "태풍" })).status).toBe(400);
+    expect((await request(app).post("/diaries").set(A).send({ content: "  " })).status).toBe(400);
+    expect((await request(app).post("/diaries").set(A).send({ content: "a", photo: "data:image/png;base64,AA" })).status).toBe(400);
+  });
+
+  it("고치기·즐겨찾기·사진 바꾸기·지우기, 남의 일기는 404", async () => {
+    const id = (await request(app).post("/diaries").set(A).send({ content: "처음", mood: "평온" })).body.diary.id;
+    const patch = await request(app).patch(`/diaries/${id}`).set(A).send({ content: "고침", favorite: true, mood: null });
+    expect(patch.body.diary).toMatchObject({ content: "고침", favorite: true, mood: null });
+    expect((await request(app).patch(`/diaries/${id}`).set(B).send({ favorite: true })).status).toBe(404);
+    expect((await request(app).put(`/diaries/${id}/photo`).set(A).send({ photo })).body.diary.has_photo).toBe(true);
+    expect((await request(app).delete(`/diaries/${id}/photo`).set(A)).body.diary.has_photo).toBe(false);
+    expect((await request(app).delete(`/diaries/${id}`).set(B)).status).toBe(404);
+    expect((await request(app).delete(`/diaries/${id}`).set(A)).status).toBe(204);
+    expect((await request(app).get(`/diaries/${id}`).set(A)).status).toBe(404);
+  });
+
+  it("대화로 만든 일기를 지우면 세션도 보관함에서 사라진다", async () => {
+    const { session } = await startSession("공원");
+    const id = (await request(app).post(`/sessions/${session.id}/complete`).set(A).send({ content: "공원에 갔다." })).body.diary.id;
+    expect((await request(app).delete(`/diaries/${id}`).set(A)).status).toBe(204);
+    expect((await request(app).get("/sessions").set(A)).body.sessions).toHaveLength(0);
+  });
+});
+
+describe("한마디: 오늘의 질문", () => {
+  it("고른 질문이 첫 AI 메시지가 된다", async () => {
+    const res = await request(app).post("/sessions").set(A).send({ seedWord: "첫눈. 그걸로 충분했다.", question: "오늘 가장 좋았던 순간은?" });
+    expect(res.status).toBe(201);
+    expect(res.body.messages[0].content).toBe("오늘 가장 좋았던 순간은?");
+  });
+  it("그날의 질문 5개를 준다", async () => {
+    const res = await request(app).get("/sessions/daily-questions?day=2026-12-13").set(A);
+    expect(res.status).toBe(200);
+    expect(res.body.questions).toHaveLength(5);
+  });
+  it("목록에 없는 질문은 400", async () => {
+    expect((await request(app).post("/sessions").set(A).send({ seedWord: "a", question: "아무 말" })).status).toBe(400);
   });
 });

@@ -23,11 +23,11 @@ export function Card({ title, body, meta, drawing, onPress }: Props) {
 }
 
 const styles = StyleSheet.create({
-  card: { backgroundColor: colors.surface, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, padding: space.md, gap: space.xs },
-  pressed: { backgroundColor: colors.accentSoft },
+  card: { backgroundColor: colors.muted, borderRadius: radius.card, padding: space.md, gap: space.xs },
+  pressed: { opacity: 0.75 },
   header: { flexDirection: "row", justifyContent: "space-between", alignItems: "baseline", gap: space.sm },
   title: { fontSize: font.body + 1, fontWeight: "700", color: colors.text, flexShrink: 1 },
-  meta: { fontSize: font.small - 1, color: colors.faint },
+  meta: { fontSize: font.small - 1, color: colors.subtle },
   drawing: { width: "100%", aspectRatio: 342 / 280, borderRadius: radius.md - 4, backgroundColor: colors.background, overflow: "hidden", marginVertical: space.xs },
   body: { fontSize: font.small, color: colors.subtle, lineHeight: 20 },
 });

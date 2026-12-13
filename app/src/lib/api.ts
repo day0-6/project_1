@@ -1,7 +1,7 @@
 import { ApiError, kindFromStatus, messageFromBody } from "./apiError";
 import { config } from "./config";
 import { supabase } from "./supabase";
-import type { Conversation, Diary, Drawing, DraftSuggestion, Session, SessionStatus, SessionSummary, Turn } from "./types";
+import type { Conversation, Diary, DiaryFields, Drawing, NewDiary, DraftSuggestion, Session, SessionStatus, SessionSummary, Turn } from "./types";
 
 const TIMEOUT_MS = 20000;
 
@@ -12,7 +12,7 @@ async function accessToken(): Promise<string> {
   return token;
 }
 
-async function request<T>(method: "GET" | "POST" | "PUT" | "DELETE", path: string, body?: unknown): Promise<T> {
+async function request<T>(method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE", path: string, body?: unknown): Promise<T> {
   const token = await accessToken();
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
@@ -32,7 +32,7 @@ async function request<T>(method: "GET" | "POST" | "PUT" | "DELETE", path: strin
   } finally {
     clearTimeout(timer);
   }
-  const json: unknown = await res.json().catch(() => null);
+  const json: unknown = res.status === 204 ? null : await res.json().catch(() => null);
   if (!res.ok) {
     if (res.status === 401) await supabase.auth.signOut();
     throw new ApiError(kindFromStatus(res.status), messageFromBody(json) ?? "문제가 생겼어요.", res.status);
@@ -41,7 +41,10 @@ async function request<T>(method: "GET" | "POST" | "PUT" | "DELETE", path: strin
 }
 
 export const api = {
-  startSession: (seedWord: string) => request<Conversation>("POST", "/sessions", { seedWord }),
+  /** question: 한마디 화면에서 고른 오늘의 질문 (없으면 기본 첫 질문) */
+  startSession: (seedWord: string, question?: string) =>
+    request<Conversation>("POST", "/sessions", question ? { seedWord, question } : { seedWord }),
+  dailyQuestions: (day: string) => request<{ questions: string[] }>("GET", `/sessions/daily-questions?day=${day}`),
   getSession: (id: string) => request<Omit<Conversation, "choices">>("GET", `/sessions/${id}`),
   resumeSession: (id: string) => request<Conversation>("POST", `/sessions/${id}/resume`),
   sendMessage: (id: string, content: string) => request<Turn>("POST", `/sessions/${id}/messages`, { content }),
@@ -55,6 +58,12 @@ export const api = {
   getDiary: (id: string) => request<{ diary: Diary }>("GET", `/diaries/${id}`),
   saveDrawing: (id: string, drawing: Drawing) => request<{ diary: Diary }>("PUT", `/diaries/${id}/drawing`, { drawing }),
   deleteDrawing: (id: string) => request<{ diary: Diary }>("DELETE", `/diaries/${id}/drawing`),
+  createDiary: (diary: NewDiary) => request<{ diary: Diary }>("POST", "/diaries", diary),
+  updateDiary: (id: string, fields: DiaryFields) => request<{ diary: Diary }>("PATCH", `/diaries/${id}`, fields),
+  deleteDiary: (id: string) => request<null>("DELETE", `/diaries/${id}`),
+  getPhoto: (id: string) => request<{ photo: string | null }>("GET", `/diaries/${id}/photo`),
+  savePhoto: (id: string, photo: string) => request<{ diary: Diary }>("PUT", `/diaries/${id}/photo`, { photo }),
+  deletePhoto: (id: string) => request<{ diary: Diary }>("DELETE", `/diaries/${id}/photo`),
 };
 
 export type { Session };

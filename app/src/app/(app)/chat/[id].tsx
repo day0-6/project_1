@@ -10,20 +10,25 @@ import { TypingDots } from "@/components/dm/TypingDots";
 import { Notice } from "@/components/Notice";
 import { Screen } from "@/components/Screen";
 import { copy } from "@/lib/copy";
-import { dm, formatChatTime, toDmLines, type DmLine } from "@/lib/dm";
+import { dayWithWeekday, toDay } from "@/lib/day";
+import { dm, toDmLines, type DmLine } from "@/lib/dm";
 import { useConversation } from "@/lib/useConversation";
 import { useStaggeredReveal } from "@/lib/useStaggeredReveal";
 
+/** 한마디 대화: 첫 질문과 내 한마디를 카드로, 그다음은 말풍선 */
 export default function ChatScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const c = useConversation(id);
   const [input, setInput] = useState("");
   const list = useRef<FlatList<DmLine>>(null);
 
-  const lines = useMemo(() => toDmLines(c.messages), [c.messages]);
+  // 첫 두 메시지(오늘의 질문, 내 한마디)는 위 카드로 보여 준다
+  const opening = c.messages[0]?.role === "ai" ? c.messages[0] : undefined;
+  const seed = opening && c.messages[1]?.role === "user" ? c.messages[1] : undefined;
+  const rest = useMemo(() => c.messages.slice(seed ? 2 : 0), [c.messages, seed]);
+  const lines = useMemo(() => toDmLines(rest), [rest]);
   const { visible, revealing } = useStaggeredReveal(lines, c.load === "ready", c.fresh);
   const typing = c.sending || revealing;
-  const startedAt = c.messages[0]?.created_at;
 
   async function send(text: string) {
     if (!text.trim() || c.sending) return;
@@ -40,7 +45,7 @@ export default function ChatScreen() {
 
   return (
     <Screen padded={false} background={dm.background}>
-      <DmHeader subtitle={c.seedWord ? `'${c.seedWord}' 이야기 중` : "질문만 하는 친구"} />
+      <DmHeader onEnd={c.load === "ready" || c.load === "failed" ? finish : undefined} endDisabled={c.sending || c.load !== "ready"} />
       {c.load === "loading" ? <Loading /> : null}
       {c.load === "failed" ? (
         <View style={styles.center}>
@@ -49,7 +54,7 @@ export default function ChatScreen() {
       ) : null}
       {c.load === "completed" ? (
         <View style={styles.center}>
-          <Notice message="이미 일기로 남긴 이야기야." actionLabel={copy.linkDiaries} onAction={() => router.replace("/diaries")} />
+          <Notice message="이미 일기로 남긴 이야기야." actionLabel={copy.tabHome} onAction={() => router.replace("/")} />
         </View>
       ) : null}
       {c.load === "ready" ? (
@@ -62,33 +67,42 @@ export default function ChatScreen() {
             contentContainerStyle={styles.list}
             onContentSizeChange={scrollToEnd}
             onLayout={() => list.current?.scrollToEnd({ animated: false })}
-            ListHeaderComponent={startedAt ? <Text style={styles.time}>{formatChatTime(startedAt)}</Text> : undefined}
+            ListHeaderComponent={
+              <View style={styles.head}>
+                {opening && seed ? (
+                  <View style={styles.card}>
+                    <Text style={styles.cardQ}>{opening.content}</Text>
+                    <Text style={styles.cardA}>“{seed.content}”</Text>
+                  </View>
+                ) : null}
+                {c.messages[0] ? <Text style={styles.date}>{dayWithWeekday(toDay(new Date(c.messages[0].created_at)))}</Text> : null}
+              </View>
+            }
             ListFooterComponent={
-              typing ? (
-                <TypingBubble>
-                  <TypingDots />
-                </TypingBubble>
-              ) : undefined
+              <>
+                {typing ? (
+                  <TypingBubble>
+                    <TypingDots />
+                  </TypingBubble>
+                ) : null}
+                {c.suggestFinish && !typing ? (
+                  <View style={styles.endCard}>
+                    <Text style={styles.endQ}>{copy.chatEndQuestion}</Text>
+                    <Text style={styles.endHint}>{copy.finishHint}</Text>
+                    <Pressable accessibilityRole="button" onPress={finish} style={({ pressed }) => [styles.endBtn, pressed && styles.pressed]}>
+                      <Text style={styles.endBtnText}>{copy.finish}</Text>
+                    </Pressable>
+                  </View>
+                ) : null}
+              </>
             }
           />
           <View style={styles.bottom}>
             {c.notice ? <Notice message={c.notice} /> : null}
             {!typing ? <QuickReplies choices={c.choices} onPick={send} disabled={c.sending} /> : null}
-            {c.suggestFinish && !typing ? <Text style={styles.hint}>{copy.finishHint}</Text> : null}
             <DmComposer value={input} onChange={setInput} onSend={() => send(input)} disabled={c.sending} />
           </View>
         </>
-      ) : null}
-      {/* "여기까지 할래"는 어떤 상태에서도 보인다 */}
-      {c.load !== "completed" ? (
-        <Pressable
-          accessibilityRole="button"
-          onPress={finish}
-          disabled={c.sending || c.load !== "ready"}
-          style={({ pressed }) => [styles.finish, pressed && styles.finishPressed]}
-        >
-          <Text style={styles.finishLabel}>{copy.finish}</Text>
-        </Pressable>
       ) : null}
     </Screen>
   );
@@ -96,11 +110,17 @@ export default function ChatScreen() {
 
 const styles = StyleSheet.create({
   center: { flex: 1, justifyContent: "center", paddingHorizontal: 24 },
-  list: { paddingHorizontal: 12, paddingTop: 12, paddingBottom: 4 },
-  time: { textAlign: "center", color: dm.meta, fontSize: 12, marginBottom: 14, fontWeight: "500" },
-  bottom: { paddingHorizontal: 12, paddingTop: 6 },
-  hint: { color: dm.meta, fontSize: 13, textAlign: "center", marginBottom: 8 },
-  finish: { alignSelf: "center", marginVertical: 8, paddingHorizontal: 16, paddingVertical: 6, borderRadius: 999 },
-  finishPressed: { backgroundColor: dm.aiBubble },
-  finishLabel: { color: dm.link, fontSize: 14, fontWeight: "600" },
+  list: { paddingHorizontal: 16, paddingTop: 18, paddingBottom: 12 },
+  head: { alignItems: "center", gap: 12, marginBottom: 8 },
+  card: { alignItems: "center", paddingVertical: 14, paddingHorizontal: 18, borderRadius: 18, borderWidth: 1, borderColor: dm.border, maxWidth: 300 },
+  cardQ: { fontSize: 12, color: dm.meta, textAlign: "center" },
+  cardA: { fontSize: 16, fontWeight: "600", lineHeight: 24, marginTop: 4, color: dm.aiText, textAlign: "center" },
+  date: { fontSize: 11, color: dm.meta },
+  endCard: { marginTop: 6, padding: 16, borderRadius: 18, borderWidth: 1, borderColor: dm.border, alignItems: "center", gap: 10 },
+  endQ: { fontSize: 13, color: "#444444" },
+  endHint: { fontSize: 12, color: dm.meta, textAlign: "center" },
+  endBtn: { height: 44, paddingHorizontal: 22, borderRadius: 22, backgroundColor: dm.userBubble, justifyContent: "center" },
+  endBtnText: { fontSize: 14, fontWeight: "600", color: "#FFFFFF" },
+  pressed: { opacity: 0.8 },
+  bottom: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 12 },
 });

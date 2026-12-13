@@ -1,6 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import { z } from "zod";
-import type { Diary, DiaryWithSeed, Drawing, DraftSource, EventType, Message, MessageRole, Session, SessionStatus, SessionSummary, Suggestion } from "../domain.js";
+import { MOODS, WEATHERS, type Diary, type DiaryPatch, type DiaryWithSeed, type Drawing, type NewDiary, type DraftSource, type EventType, type Message, type MessageRole, type Session, type SessionStatus, type SessionSummary, type Suggestion } from "../domain.js";
 import { SessionAlreadyCompletedError, type Authenticator, type Repository } from "./types.js";
 
 const SessionRow = z.object({
@@ -23,13 +23,21 @@ const SuggestionRow = z.object({
   source: z.enum(["ai", "fallback"]),
   created_at: z.string(),
 });
+const nullable = <T extends z.ZodTypeAny>(t: T) => t.nullish().transform((v) => v ?? null);
 const DiaryRow = z.object({
   id: z.string(),
-  session_id: z.string(),
+  session_id: z.string().nullable(),
   user_id: z.string(),
   content: z.string(),
   // 마이그레이션 전 행이나 그림 없는 일기는 null
   drawing: z.unknown().optional().transform((v) => (v ?? null) as Drawing | null),
+  title: nullable(z.string()),
+  mood: nullable(z.enum(MOODS)),
+  weather: nullable(z.enum(WEATHERS)),
+  place: nullable(z.string()),
+  day: nullable(z.string()),
+  favorite: z.boolean().nullish().transform((v) => v ?? false),
+  has_photo: z.boolean().nullish().transform((v) => v ?? false),
   created_at: z.string(),
 });
 const SessionWithMessagesRow = SessionRow.extend({
@@ -38,6 +46,9 @@ const SessionWithMessagesRow = SessionRow.extend({
 const DiaryWithSessionRow = DiaryRow.extend({
   sessions: z.object({ seed_word: z.string() }).nullable(),
 });
+
+/** 목록·상세에 싣는 일기 칼럼. 사진(photo)은 크기 때문에 따로 받는다 */
+const DIARY_COLUMNS = "id, session_id, user_id, content, drawing, title, mood, weather, place, day, favorite, has_photo, created_at, sessions(seed_word)";
 
 /** API로 내보내는 메시지 칼럼 (kind·source는 서버 안에서만 쓴다) */
 const MESSAGE_COLUMNS = "id, session_id, role, content, created_at";
@@ -158,13 +169,51 @@ export class SupabaseRepository implements Repository {
       if (error.message.includes("session_already_completed")) throw new SessionAlreadyCompletedError();
       fail("completeSession", error);
     }
-    return DiaryRow.parse(data);
+    const { photo: _photo, ...diary } = data as Record<string, unknown>;
+    return DiaryRow.parse(diary);
+  }
+
+  async createDiary(input: NewDiary): Promise<DiaryWithSeed> {
+    const { data, error } = await this.db.from("diaries").insert(input).select(DIARY_COLUMNS).single();
+    if (error) fail("createDiary", error);
+    return toDiaryWithSeed(DiaryWithSessionRow.parse(data));
+  }
+
+  async updateDiary(id: string, patch: DiaryPatch): Promise<DiaryWithSeed | null> {
+    const { data, error } = await this.db.from("diaries").update(patch).eq("id", id).select(DIARY_COLUMNS).maybeSingle();
+    if (error) fail("updateDiary", error);
+    return data ? toDiaryWithSeed(DiaryWithSessionRow.parse(data)) : null;
+  }
+
+  async deleteDiary(id: string): Promise<boolean> {
+    const { data, error } = await this.db.from("diaries").delete().eq("id", id).select("session_id");
+    if (error) fail("deleteDiary", error);
+    const row = data?.[0] as { session_id: string | null } | undefined;
+    if (!row) return false;
+    if (row.session_id) {
+      const { error: e2 } = await this.db.from("sessions").delete().eq("id", row.session_id);
+      if (e2) fail("deleteDiary(session)", e2);
+    }
+    return true;
+  }
+
+  async getPhoto(id: string): Promise<string | null | undefined> {
+    const { data, error } = await this.db.from("diaries").select("photo").eq("id", id).maybeSingle();
+    if (error) fail("getPhoto", error);
+    if (!data) return undefined;
+    return (data as { photo: string | null }).photo ?? null;
+  }
+
+  async setPhoto(id: string, photo: string | null): Promise<DiaryWithSeed | null> {
+    const { data, error } = await this.db.from("diaries").update({ photo }).eq("id", id).select(DIARY_COLUMNS).maybeSingle();
+    if (error) fail("setPhoto", error);
+    return data ? toDiaryWithSeed(DiaryWithSessionRow.parse(data)) : null;
   }
 
   async listDiaries(): Promise<DiaryWithSeed[]> {
     const { data, error } = await this.db
       .from("diaries")
-      .select("*, sessions(seed_word)")
+      .select(DIARY_COLUMNS)
       .order("created_at", { ascending: false })
       .limit(200);
     if (error) fail("listDiaries", error);
@@ -174,7 +223,7 @@ export class SupabaseRepository implements Repository {
   async getDiary(id: string): Promise<DiaryWithSeed | null> {
     const { data, error } = await this.db
       .from("diaries")
-      .select("*, sessions(seed_word)")
+      .select(DIARY_COLUMNS)
       .eq("id", id)
       .maybeSingle();
     if (error) fail("getDiary", error);
@@ -187,7 +236,7 @@ export class SupabaseRepository implements Repository {
       .from("diaries")
       .update({ drawing })
       .eq("id", id)
-      .select("*, sessions(seed_word)")
+      .select(DIARY_COLUMNS)
       .maybeSingle();
     if (error) fail("setDrawing", error);
     return data ? toDiaryWithSeed(DiaryWithSessionRow.parse(data)) : null;

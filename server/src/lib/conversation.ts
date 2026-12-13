@@ -1,5 +1,5 @@
 import type { Message, Session } from "../domain.js";
-import type { DraftInput } from "../ai/diaryDraft.js";
+import type { DraftInput, DraftTurn } from "../ai/diaryDraft.js";
 import type { QuestionInput } from "../ai/types.js";
 
 /** 이 수만큼 답하면 앱이 "여기까지 할래"를 조금 더 권한다 (3~5턴 권장) */
@@ -27,12 +27,21 @@ export function shouldSuggestFinish(messages: Message[]): boolean {
   return userAnswers(messages).length >= SUGGEST_FINISH_AFTER;
 }
 
-/** 일기 초안 입력: 시작 단어와 사용자 답변만. AI 질문은 넣지 않는다 (사용자가 한 말만으로 정리). */
+/**
+ * 일기 초안 입력: 대화 흐름 전체를 질문→답 쌍으로.
+ * AI 메시지는 "공감\n질문" 꼴이라 마지막 줄(질문)만 맥락으로 쓴다. 그만 요청은 일기 내용이 아니라 뺀다.
+ */
 export function toDraftInput(session: Session, messages: Message[]): DraftInput {
   const answers = userAnswers(messages)
     .map((m) => m.content)
     .filter((a) => !isStopRequest(a)); // "이제 그만해"는 일기 내용이 아니다
-  return { seedWord: session.seed_word, answers };
+  const dialogue: DraftTurn[] = [];
+  let question = "";
+  for (const m of messages) {
+    if (m.role === "ai") question = m.content.split("\n").at(-1)?.trim() ?? "";
+    else if (!isStopRequest(m.content)) dialogue.push({ question, answer: m.content });
+  }
+  return { seedWord: session.seed_word, answers, dialogue };
 }
 
 export function toQuestionInput(session: Session, messages: Message[]): QuestionInput {

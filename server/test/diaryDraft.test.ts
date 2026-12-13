@@ -3,11 +3,14 @@ import { describe, expect, it } from "vitest";
 import {
   buildDraftPrompt,
   checkDraft,
+  checkTitle,
+  fallbackTitle,
   DRAFT_SYSTEM_INSTRUCTION,
   fallbackDraft,
   GeminiDrafter,
   MockDrafter,
   newWords,
+  parseDraftJson,
   parseDraftText,
   type DraftInput,
 } from "../src/ai/diaryDraft.js";
@@ -17,7 +20,7 @@ const input: DraftInput = {
   seedWord: "알바",
   answers: ["손님이 엄청 많았어", "사장님이 커피를 사 줬어", "좀 뿌듯했어"],
 };
-const FALLBACK = { content: "손님이 엄청 많았어\n사장님이 커피를 사 줬어\n좀 뿌듯했어", source: "fallback" };
+const FALLBACK = { content: "손님이 엄청 많았어\n사장님이 커피를 사 줬어\n좀 뿌듯했어", source: "fallback", title: "알바" };
 
 describe("checkDraft", () => {
   it("순서 정리·문체 변환·연결어만 한 초안은 통과", () => {
@@ -50,16 +53,28 @@ describe("checkDraft", () => {
     expect(checkDraft(draft, input)).toMatchObject({ reason: "new_content" });
   });
 
-  it("새 단어는 3개까지 허용, 4개부터 탈락", () => {
+  it("대화에 없는 단어는 6개 또는 30%까지 허용, 넘으면 탈락", () => {
     const answers = ["학교 갔어", "수업 듣고 동아리도 했어", "친구랑 떡볶이 먹었어", "맛있었어", "집에 와서 잤어"];
     const ok = "학교에 갔다. 수업 듣고 동아리도 했다. 친구랑 매운 떡볶이 먹었다. 맛있었다. 집에 와서 푹 잤다.";
     expect(checkDraft(ok, { seedWord: "학교", answers })).toMatchObject({ ok: true });
-    const tooMany = "학교에 갔다. 지루한 수업 듣고 동아리도 했다. 친구랑 매운 떡볶이 먹었다. 정말 맛있었다. 집에 와서 푹 잤다.";
+    const tooMany = "학교에 갔다. 지루하고 따분한 수업 듣고 동아리도 했다. 친구랑 매운 떡볶이 먹었다. 정말 엄청 맛있었다. 집에 와서 푹 잤다. 행복한 하루였다.";
     expect(checkDraft(tooMany, { seedWord: "학교", answers })).toMatchObject({ reason: "new_content" });
   });
 
-  it("새 단어가 3개 이하여도 20%를 넘으면 탈락", () => {
+  it("짧은 글에서 40%를 넘게 지어내면 탈락 (감정을 지어냄)", () => {
     expect(checkDraft("비가 와서 우울했다.", { seedWord: "비", answers: ["비 왔어"] })).toMatchObject({ reason: "new_content" });
+  });
+
+  it("질문의 말은 답을 문장으로 만드는 맥락이라 새 단어로 세지 않는다", () => {
+    const dialogue = [
+      { question: "오늘 고마웠던 사람은?", answer: "친구" },
+      { question: "친구랑 어디 있었어?", answer: "카페" },
+      { question: "거기서 무슨 얘기 했어?", answer: "고민" },
+    ];
+    const draft = "오늘 고마웠던 사람은 친구였다. 친구랑 카페에 있었다. 거기서 고민 얘기를 했다.";
+    const res = checkDraft(draft, { seedWord: "친구", answers: ["카페", "고민"], dialogue });
+    expect(res).toMatchObject({ ok: true });
+    expect(checkDraft(draft, { seedWord: "친구", answers: ["카페", "고민"] })).toMatchObject({ reason: "new_content" });
   });
 
   it("연결어와 문체용 말은 새 단어로 세지 않는다", () => {
@@ -71,9 +86,9 @@ describe("checkDraft", () => {
     expect(newWords("학교에 갔다. 바빴다.", { seedWord: "학교", answers: ["학교 갔어", "바빠"] }).added).toEqual([]);
   });
 
-  it("답변 길이의 1.8배 + 40자를 넘거나 1500자를 넘으면 탈락", () => {
+  it("사용자가 한 말의 2.5배 + 150자를 넘거나 1500자를 넘으면 탈락", () => {
     const short: DraftInput = { seedWord: "비", answers: ["비 왔어"] };
-    expect(checkDraft("비가 왔다. ".repeat(10), short)).toMatchObject({ reason: "length" });
+    expect(checkDraft("비가 왔다. ".repeat(30), short)).toMatchObject({ reason: "length" });
     const long: DraftInput = { seedWord: "비", answers: ["비 왔어 ".repeat(400)] };
     expect(checkDraft("비 왔다. ".repeat(260), long)).toMatchObject({ reason: "length" });
   });
@@ -92,30 +107,66 @@ describe("parseDraftText", () => {
   });
 });
 
+describe("추천 제목", () => {
+  it("대화의 말로 만든 짧은 제목은 통과", () => {
+    expect(checkTitle("사장님이 사 준 커피", input)).toBe("사장님이 사 준 커피");
+    expect(checkTitle(' "알바와 커피". ', input)).toBe("알바와 커피");
+  });
+  it("물음표·빈 제목·너무 긴 제목·지어낸 말은 탈락", () => {
+    expect(checkTitle("알바 어땠지?", input)).toBeNull();
+    expect(checkTitle(" ", input)).toBeNull();
+    expect(checkTitle(undefined, input)).toBeNull();
+    expect(checkTitle("알바".repeat(16), input)).toBeNull();
+    expect(checkTitle("행복한 보람찬 하루", input)).toBeNull();
+  });
+  it("대체 제목은 한마디, 길면 단어 경계에서 자른다", () => {
+    expect(fallbackTitle(input)).toBe("알바");
+    expect(fallbackTitle({ seedWord: "친구랑 카페에서 오래 이야기를 나눴어요.", answers: [] })).toBe("친구랑 카페에서 오래 이야기를");
+  });
+  it("AI 제목이 탈락하면 대체 제목, 초안은 AI 그대로", async () => {
+    const d = new GeminiDrafter({ model: "m", timeoutMs: 1000, log: () => {}, generate: async () => JSON.stringify({ draft: "손님이 엄청 많았다.", title: "행복한 보람찬 하루" }) });
+    expect(await d.draft(input)).toEqual({ content: "손님이 엄청 많았다.", source: "ai", title: "알바" });
+    const ok = new GeminiDrafter({ model: "m", timeoutMs: 1000, log: () => {}, generate: async () => JSON.stringify({ draft: "손님이 엄청 많았다.", title: "손님이 많았던 알바" }) });
+    expect((await ok.draft(input)).title).toBe("손님이 많았던 알바");
+  });
+});
+
 describe("fallbackDraft", () => {
   it("답변을 이어 붙이고, 없으면 시작 단어", () => {
     expect(fallbackDraft(input)).toEqual(FALLBACK);
-    expect(fallbackDraft({ seedWord: "비", answers: [" "] })).toEqual({ content: "비", source: "fallback" });
+    expect(fallbackDraft({ seedWord: "비", answers: [" "] })).toEqual({ content: "비", source: "fallback", title: "비" });
   });
 });
 
 describe("프롬프트 예시", () => {
   it("예시 초안은 모두 검사를 통과한다 (모델이 따라 써도 탈락하지 않게)", () => {
-    const examples = [...DRAFT_SYSTEM_INSTRUCTION.matchAll(/답변: (.+)\n출력: (\{.+\})/g)];
+    const examples = [...DRAFT_SYSTEM_INSTRUCTION.matchAll(/대화: (.+)\n출력: (\{.+\})/g)];
     expect(examples.length).toBeGreaterThanOrEqual(2);
-    for (const [, answerLine = "", output = ""] of examples) {
-      const answers = answerLine.split(" / ").map((a) => a.replace(/^\d+\. /, ""));
+    for (const [, line = "", output = ""] of examples) {
+      const dialogue = line.split(" | ").map((t) => {
+        const [question = "", answer = ""] = t.split(" → ");
+        return { question, answer };
+      });
       const draft = parseDraftText(output) ?? "";
-      expect(checkDraft(draft, { seedWord: "", answers })).toMatchObject({ ok: true });
+      const [first, ...rest] = dialogue;
+      const exInput = { seedWord: first?.answer ?? "", answers: rest.map((t) => t.answer), dialogue };
+      expect(checkDraft(draft, exInput)).toMatchObject({ ok: true });
+      const title = parseDraftJson(output)?.title;
+      expect(title).toBeTruthy();
+      expect(checkTitle(title, exInput)).toBe(title);
     }
   });
 });
 
 describe("buildDraftPrompt", () => {
-  it("사용자 답변만 넣고 AI 질문은 넣지 않는다", () => {
+  it("대화가 있으면 질문과 답을 순서대로 넣는다", () => {
+    const prompt = buildDraftPrompt({ ...input, dialogue: [{ question: "오늘 가장 좋았던 순간은?", answer: "알바" }, { question: "어땠어?", answer: "손님이 엄청 많았어" }] });
+    expect(prompt).toContain("1. 질문: 오늘 가장 좋았던 순간은?");
+    expect(prompt).toContain("답: 손님이 엄청 많았어");
+  });
+  it("대화가 없으면 답변만", () => {
     const prompt = buildDraftPrompt(input);
     expect(prompt).toContain("1. 손님이 엄청 많았어");
-    expect(prompt).toContain("3. 좀 뿌듯했어");
     expect(prompt).not.toContain("질문:");
   });
 });
@@ -139,9 +190,9 @@ describe("GeminiDrafter", () => {
       used = args;
       return reply(GOOD);
     });
-    expect(await d.draft(input)).toEqual({ content: GOOD, source: "ai" });
+    expect(await d.draft(input)).toEqual({ content: GOOD, source: "ai", title: "알바" });
     expect(used?.model).toBe("m1");
-    expect(used?.systemInstruction).toContain("일기 초안");
+    expect(used?.systemInstruction).toContain("대화를 처음부터 끝까지");
   });
 
   it("검사에 떨어지면 대체 초안 (기본 재시도 0)", async () => {
@@ -155,7 +206,7 @@ describe("GeminiDrafter", () => {
     const replies = [reply("손님이 많았어?"), reply(GOOD)];
     let calls = 0;
     const d = make(async () => replies[calls++], 1);
-    expect(await d.draft(input)).toEqual({ content: GOOD, source: "ai" });
+    expect(await d.draft(input)).toEqual({ content: GOOD, source: "ai", title: "알바" });
     expect(calls).toBe(2);
   });
 
@@ -197,7 +248,7 @@ describe("GeminiDrafter", () => {
   it("답변이 없으면 AI를 부르지 않는다", async () => {
     let calls = 0;
     const d = make(async () => (calls++, reply("비가 왔다.")));
-    expect(await d.draft({ seedWord: "비", answers: [] })).toEqual({ content: "비", source: "fallback" });
+    expect(await d.draft({ seedWord: "비", answers: [] })).toEqual({ content: "비", source: "fallback", title: "비" });
     expect(calls).toBe(0);
   });
 });

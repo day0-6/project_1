@@ -13,10 +13,10 @@ const fail = (m) => { throw new Error(m); };
     await p.getByLabel('이메일').fill('demo@hanmadi.app');
     await p.getByLabel('비밀번호 (6자 이상)').fill('hanmadi');
     await p.getByRole('button', { name: '들어가기' }).click();
-    await p.getByText('오늘 가장 기억에 남는 단어 하나만 알려줄래?').waitFor();
+    await p.getByText('오늘은 어떤 하루였나요?').waitFor();
     await p.goto(`${APP}/diaries`, { waitUntil: 'networkidle' });
     await p.getByRole('button').filter({ hasText: '떡볶이' }).first().click();
-    await p.getByRole('button', { name: /그림으로 남기기|그림 고치기/ }).click();
+    await p.getByRole('button', { name: /그림으로 남기기|그림 고치기/ }).last().click();
     await p.getByText('이 일기를 그림으로 남겨 볼래?').waitFor();
     log('상세 → 그림 화면 (질문으로 시작)');
 
@@ -43,14 +43,15 @@ const fail = (m) => { throw new Error(m); };
 
     await p.getByRole('button', { name: '되돌리기' }).click();
     if ((await count()) !== 3) fail('되돌리기로 한 획이 지워져야 함');
-    await p.getByRole('button', { name: '그림 저장하기' }).click();
-    await p.getByRole('button', { name: '그림 고치기' }).waitFor({ timeout: 15000 });
-    if ((await p.locator('svg polyline').count()) !== 3) fail('상세에 저장한 그림이 보여야 함');
+    await p.getByRole('button', { name: '저장', exact: true }).click();
+    await p.getByRole('button', { name: '그림 고치기' }).last().waitFor({ timeout: 15000 });
+    if ((await p.locator('svg[aria-label] polyline').count()) !== 3) fail('상세에 저장한 그림이 보여야 함');
     log('저장 → 상세에 그림');
 
-    await p.goto(`${APP}/diaries`, { waitUntil: 'networkidle' });
+    await p.goto(`${APP}/`, { waitUntil: 'networkidle' });
+    await p.getByText('그림일기', { exact: true }).first().waitFor();
     await p.locator('svg polyline').first().waitFor();
-    log('목록 카드에 그림');
+    log('홈 피드에 그림일기 카드');
     if (errs.length) fail(`브라우저 에러: ${errs.join(' | ')}`);
   } finally {
     await b.close();

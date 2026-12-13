@@ -21,7 +21,7 @@ AI   그때 누가 옆에 있었어?        [혼자] [친구] [가족]
 | 1. AI는 사용자가 하지 않은 말을 쓰지 않는다 | **대화 중**: AI는 **짧은 공감 한마디(30자, 물음표 없음) + 질문 1개**만 보낸다. 대화 화면은 인스타 DM처럼 말풍선을 나눠 보여 준다. 시스템 프롬프트로 지시하고, 응답은 후처리로 다시 검사한다. 공감이 규칙에 어긋나면 공감만 버린다. 질문 1개(물음표 정확히 1개, 2문장·80자 이내)와 단어 선택지 3개 이하만 통과한다. "써 볼까", "예를 들어", 조언(`~해야 해`), 의료 표현이 있으면 버리고 미리 정해 둔 질문을 쓴다. **대화가 끝나면**: AI가 내 답변만으로 초안을 정리한다. 순서 정리, "~했다" 문체, 연결어만 허용한다. 길이, 물음표, 문체, 새 단어 수를 검사해서 떨어지면 내 답을 이어 붙인 대체 초안을 쓴다 | `server/src/ai/sanitize.ts`, `prompt.ts`, `diaryDraft.ts` |
 | 2. 빈 화면 없음 | 모든 화면을 질문이나 입력칸으로 시작한다. 목록이 비어 있으면 질문과 시작 버튼을 보여 준다. 답이 하나도 없으면 시작 단어를 초안으로 쓴다 | `app/src/components/ListScreen.tsx`, `buildDraft` |
 | 3. 중간에 나가도 실패가 아니다 | 메시지는 보낼 때마다 서버에 저장한다. 저장 버튼이 없고, 미완성 세션은 보관함 '생각의 조각'에 남는다. 다듬던 글은 기기에 자동 보관한다 | `routes/sessions.ts`, `app/src/lib/localDraft.ts` |
-| 4. 스트릭 없음 | 연속 일수, "N일째", "N일 전" 같은 문구를 쓰지 않는다. 날짜는 `11월 10일` 형식으로만 쓴다 | `app/src/lib/copy.ts`, `format.ts` |
+| 4. 연속 기록은 캘린더에만 | 캘린더 통계 카드에만 "연속 기록 N 일째"를 보여 준다. "N일 전" 같은 문구는 쓰지 않는다. 날짜는 `11월 10일` 형식으로만 쓴다 | `app/src/lib/copy.ts`, `format.ts` |
 | 5. API 키는 서버에만 | 앱에는 공개해도 되는 Supabase URL과 anon key만 넣는다. 서버도 service role 키 없이 **사용자 토큰으로** DB에 접근하므로 RLS가 그대로 적용된다 | `server/src/repo/supabase.ts` |
 
 ## 구조
@@ -99,9 +99,9 @@ npm start
 
 | 메서드 | 경로 | 설명 |
 | --- | --- | --- |
-| POST | `/sessions` `{ seedWord }` | 세션 생성 + 첫 질문 (`session_started`) |
+| POST | `/sessions` `{ seedWord, question? }` | 세션 생성 + 첫 질문 (`session_started`). `question`은 한마디 화면의 오늘의 질문 (`DAILY_QUESTIONS` 중 하나), 없으면 기본 첫 질문. `seedWord`는 40자까지 |
 | POST | `/sessions/:id/messages` `{ content }` | 답을 즉시 저장 + 다음 질문 `{ userMessage, aiMessage, choices, suggestFinish, stop }`. 답이 "이제 그만해" 같은 그만 요청이면 질문 없이 `aiMessage: null, stop: true` → 앱이 바로 다듬기로 |
-| POST | `/sessions/:id/suggestion` | 일기 초안 `{ seedWord, draft: { content, source: "ai" \| "fallback" } }`. AI가 실패해도 200 + 대체 초안. `messages`에 `kind='suggestion'`으로 저장하고 `draft_generated` 이벤트에 `source`를 남긴다. 마지막 답 이후 만든 초안이 있으면 AI를 다시 부르지 않고 그 초안을 준다 |
+| POST | `/sessions/:id/suggestion` | 일기 초안 `{ seedWord, draft: { content, source: "ai" \| "fallback", title } }` (title: 내용에 맞춘 추천 제목). AI가 실패해도 200 + 대체 초안. `messages`에 `kind='suggestion'`으로 저장하고 `draft_generated` 이벤트에 `source`를 남긴다. 마지막 답 이후 만든 초안이 있으면 AI를 다시 부르지 않고 그 초안을 준다 |
 | POST | `/sessions/:id/complete` `{ content }` | 일기 저장 + `completed` (`diary_completed`, 한 트랜잭션) |
 | GET | `/sessions?status=in_progress` | 보관함 |
 | GET | `/sessions/:id` | 세션 + 메시지 |
@@ -109,6 +109,12 @@ npm start
 | GET | `/diaries`, `/diaries/:id` | 완성된 일기 (`drawing`: 그림일기 그림, 없으면 `null`) |
 | PUT | `/diaries/:id/drawing` `{ drawing }` | 그림일기: 일기에 크레파스 그림을 붙이거나 바꾼다. 획이 없으면 지운다 |
 | DELETE | `/diaries/:id/drawing` | 그림 지우기 |
+| POST | `/diaries` `{ content, title?, mood?, weather?, place?, day?, drawing?, photo? }` | 대화 없이 직접 쓴 일기 (`session_id: null`) |
+| PATCH | `/diaries/:id` `{ content?, title?, mood?, weather?, place?, day?, favorite? }` | 고치기·즐겨찾기. `null`은 지우기 |
+| DELETE | `/diaries/:id` | 일기 지우기 (대화로 만든 일기면 그 세션도 지운다) |
+| GET / PUT / DELETE | `/diaries/:id/photo` `{ photo }` | 사진 한 장 (jpeg data URI, 700,000자 이하). 목록·상세에는 사진 대신 `has_photo`만 싣는다 |
+
+기분(`최고·좋음·평온·지침·우울`)과 날씨(`맑음·구름·비·눈·바람`)는 정해진 값만 받는다. 모두 사용자가 직접 고르는 값이고 AI는 관여하지 않는다. DB: `supabase/migrations/20261214000000_diary_details.sql`.
 
 그림(`drawing`)은 이미지가 아니라 획 좌표다: `{ v: 1, w, h, strokes: [{ c: "#RRGGBB", s: 굵기, p: [x0, y0, x1, y1, …] }] }`. 서버가 형식(색, 굵기 1~60, 좌표 4만 개 이하)을 검사하고 좌표를 소수 첫째 자리로 줄여 저장한다. DB는 `diaries.drawing`(jsonb, 600KB 이하)이며 소유권은 기존 `diaries: update own` RLS가 지킨다. 앱은 그리던 그림을 획마다 기기에 보관해서, 저장 전에 나가도 그대로 남는다 (원칙 3).
 
@@ -138,7 +144,7 @@ node e2e/flow.cjs
 ```bash
 node e2e/drawing.cjs
 ```
-그림일기 흐름(그리기, 나갔다 와도 유지, 되돌리기, 저장, 상세·목록 표시)을 확인한다. 데모 서버를 새로 띄운 뒤 실행한다.
+그림일기 흐름(그리기, 나갔다 와도 유지, 되돌리기, 저장, 상세·홈 피드 표시)을 확인한다. 데모 서버를 새로 띄운 뒤 실행한다.
 
 ## 성공 지표
 
