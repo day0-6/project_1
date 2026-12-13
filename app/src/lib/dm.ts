@@ -1,17 +1,17 @@
 import type { Message } from "./types";
 
-/** 대화 화면(인스타 DM 스타일) 전용 색. 앱의 나머지 화면은 theme.ts의 따뜻한 색을 쓴다. */
+/** 대화 화면 색 (모노크롬). */
 export const dm = {
   background: "#FFFFFF",
-  aiBubble: "#EFEFEF",
-  aiText: "#000000",
-  userBubble: "#3797F0",
+  aiBubble: "#F4F4F3",
+  aiText: "#111111",
+  userBubble: "#111111",
   userText: "#FFFFFF",
-  meta: "#8E8E8E",
-  border: "#DBDBDB",
-  link: "#0095F6",
-  avatar: "#F2E6FF",
-  avatarText: "#7B3FF2",
+  meta: "#6B6B6B",
+  border: "#EAEAEA",
+  link: "#111111",
+  avatar: "#111111",
+  avatarText: "#FFFFFF",
 } as const;
 
 export type DmLine = {

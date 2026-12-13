@@ -53,4 +53,94 @@ export const copy = {
   drawSaveFailed: "아직 저장이 안 됐어. 그림은 기기에 그대로 있으니 다시 해 볼까?",
   drawFull: "그림이 꽉 찼어. 되돌리기로 조금 지우면 더 그릴 수 있어.",
   drawingOf: (seedWord: string) => `'${seedWord}' 그림일기 그림`,
+  drawTitle: "그림일기",
+  drawNone: "아직 저장된 그림이 없어요",
+  drawRedo: "다시 그리기",
+
+  // 탭
+  tabHome: "홈",
+  tabOneLine: "한마디",
+  tabCalendar: "캘린더",
+  newDiary: "새 일기 쓰기",
+
+  // 홈
+  homeTitle: "일기",
+  todayRecord: "오늘의 기록",
+  todayQuestion: "오늘은 어떤 하루였나요?",
+  oneLineEmpty: "하루를 한 문장으로 남겨 볼래요?",
+  recent: "최근 기록",
+  recentEmpty: "첫 기록은 한 줄이면 충분해요.",
+  search: "검색",
+  searchPlaceholder: "제목, 내용, 한마디로 찾기",
+  searchEmpty: "찾는 기록이 없어요. 다른 말로 찾아볼까요?",
+  monthView: "월 보기",
+  weekView: "주 보기",
+  writeThisDay: "이 날의 일기 쓰기",
+  todayMark: " · 오늘",
+  untitled: "제목 없는 일기",
+
+  // 캘린더
+  monthCount: "이번 달 기록",
+  countUnit: " 편",
+  prevMonth: "이전 달",
+  nextMonth: "다음 달",
+  notYet: "아직 오지 않은 날이에요",
+
+  // 쓰기
+  cancel: "취소",
+  saveShort: "저장",
+  moodQuestion: "지금 기분은",
+  titlePlaceholder: "제목",
+  bodyPlaceholder: "오늘 있었던 일, 떠오른 생각을 자유롭게 적어보세요.",
+  addPhoto: "사진 추가",
+  removePhoto: "사진 빼기",
+  photo: "사진",
+  weather: "날씨",
+  place: "위치",
+  placePlaceholder: "어디였나요? (예: 집 앞)",
+  autoSaved: "자동 저장됨",
+  photoFailed: "사진을 불러오지 못했어요. 다른 사진으로 해 볼까요?",
+  bodyNeeded: "한 줄이라도 적으면 저장할 수 있어요.",
+
+  // 일기 보기
+  back: "뒤로",
+  favorite: "즐겨찾기",
+  more: "더보기",
+  edit: "수정하기",
+  deleteDiary: "일기 지우기",
+  deleteConfirm: "이 일기를 지울까요? 지우면 되돌릴 수 없어요.",
+  deleteYes: "지우기",
+  deleteNo: "그냥 둘래요",
+  deleteFailed: "아직 안 지워졌어요. 다시 해 볼까요?",
+
+  // 한마디
+  oneLineSubtitle: "하루를 한 문장으로",
+  oneLineTitle: "한마디",
+  todaysQuestion: "오늘의 질문",
+  /** 서버 DAILY_QUESTIONS와 같아야 한다 (server/src/domain.ts) */
+  dailyQuestions: [
+    "오늘 가장 좋았던 순간은?",
+    "오늘을 한 단어로 표현한다면?",
+    "지금 가장 듣고 싶은 말은?",
+    "오늘 고마웠던 사람은?",
+    "오늘 가장 오래 머문 곳은?",
+  ],
+  otherQuestion: "다른 질문",
+  oneLinePlaceholder: "한 문장으로 남겨보세요",
+  oneLineLabel: "오늘의 한마디",
+  oneLineSend: "남기고 이어서 이야기하기",
+  oneLineCaption: "답하면 질문이 이어지고, 마치면 일기로 남아요",
+  pastLines: "지난 한마디",
+  lineDone: (n: number) => `일기로 남김 · 답 ${n}개`,
+  lineOpen: (n: number) => (n === 0 ? "멈춘 곳에서 이어 하기" : `멈춘 곳에서 이어 하기 · 답 ${n}개`),
+  pastEmpty: "남긴 한마디가 여기에 모여요.",
+
+  // 대화
+  chatTitle: "한마디 대화",
+  chatSubtitle: "AI는 질문만 해요",
+  chatEnd: "마치기",
+  chatEndQuestion: "오늘 이야기는 여기까지 할까요?",
+
+  // 다듬기
+  titleOptional: "제목 (안 적어도 돼요)",
 } as const;

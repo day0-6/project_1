@@ -1,11 +1,10 @@
-import { Pressable, StyleSheet, Text, View } from "react-native";
-import { dm } from "@/lib/dm";
+import { Pressable, ScrollView, StyleSheet, Text } from "react-native";
 
-/** AI가 준 단어 선택지 (최대 3개). 인스타 DM의 빠른 답장처럼 오른쪽 정렬 알약 버튼. */
+/** AI가 준 단어 선택지 (최대 3개). 흰 알약 버튼 */
 export function QuickReplies({ choices, onPick, disabled }: { choices: string[]; onPick: (c: string) => void; disabled: boolean }) {
   if (choices.length === 0) return null;
   return (
-    <View style={styles.row}>
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row} keyboardShouldPersistTaps="handled">
       {choices.slice(0, 3).map((choice) => (
         <Pressable
           key={choice}
@@ -17,13 +16,13 @@ export function QuickReplies({ choices, onPick, disabled }: { choices: string[];
           <Text style={styles.label}>{choice}</Text>
         </Pressable>
       ))}
-    </View>
+    </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: "row", flexWrap: "wrap", justifyContent: "flex-end", gap: 8, marginBottom: 10 },
-  chip: { borderRadius: 999, borderWidth: 1, borderColor: dm.userBubble, paddingHorizontal: 14, paddingVertical: 7 },
-  pressed: { backgroundColor: "#E8F3FE" },
-  label: { color: dm.userBubble, fontSize: 15, fontWeight: "600" },
+  row: { gap: 8, paddingBottom: 10 },
+  chip: { height: 34, borderRadius: 17, borderWidth: 1, borderColor: "#E4E4E2", backgroundColor: "#FFFFFF", paddingHorizontal: 14, justifyContent: "center" },
+  pressed: { backgroundColor: "#F4F4F3" },
+  label: { color: "#333333", fontSize: 13 },
 });

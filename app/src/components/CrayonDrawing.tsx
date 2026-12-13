@@ -1,4 +1,5 @@
 import { memo } from "react";
+import { Platform } from "react-native";
 import Svg, { Circle, G, Polyline } from "react-native-svg";
 import { pointsAttr } from "@/lib/crayon";
 import type { Drawing, DrawingStroke } from "@/lib/types";
@@ -36,7 +37,7 @@ export function CrayonDrawing({ drawing, live, accessibilityLabel }: Props) {
       width="100%"
       height="100%"
       viewBox={`0 0 ${drawing.w} ${drawing.h}`}
-      {...(accessibilityLabel ? { accessible: true, accessibilityLabel } : {})}
+      {...(accessibilityLabel ? labelProps(accessibilityLabel) : {})}
     >
       {drawing.strokes.map((s, i) => (
         <CrayonStroke key={i} stroke={s} />
@@ -44,4 +45,9 @@ export function CrayonDrawing({ drawing, live, accessibilityLabel }: Props) {
       {live ? <CrayonStroke stroke={live} /> : null}
     </Svg>
   );
+}
+
+/** 웹 svg에는 accessible 속성이 없어 aria로, 앱에서는 RN 접근성 속성으로 이름을 붙인다 */
+function labelProps(label: string): Record<string, unknown> {
+  return Platform.OS === "web" ? { role: "img", "aria-label": label } : { accessible: true, accessibilityLabel: label };
 }

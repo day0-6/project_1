@@ -1,25 +1,35 @@
-/** 자극이 적은 따뜻한 색. 경고색(빨강)은 쓰지 않는다. */
+/** 모노크롬: 흰 바탕, 먹색 글씨, 회색 면. 경고색(빨강)은 쓰지 않는다. */
 export const colors = {
-  background: "#FBF7F0",
+  background: "#FFFFFF",
   surface: "#FFFFFF",
-  text: "#2E2A25",
-  subtle: "#7A7167",
-  faint: "#B8AFA4",
-  border: "#E8E0D4",
-  accent: "#6B8F71",
-  accentSoft: "#E4EDE4",
-  aiBubble: "#FFFFFF",
-  userBubble: "#E4EDE4",
-  notice: "#8A6D3B",
-  noticeSoft: "#F6EEDC",
+  text: "#111111",
+  body: "#222222",
+  subtle: "#6B6B6B",
+  faint: "#C4C4C2",
+  border: "#EAEAEA",
+  line: "#F0F0EF",
+  muted: "#F4F4F3",
+  placeholder: "#8C8C8C",
+  dashed: "#D6D6D4",
+  paper: "#FAFAF9",
+  accent: "#111111",
+  accentSoft: "#F4F4F3",
+  onAccent: "#FFFFFF",
+  aiBubble: "#F4F4F3",
+  userBubble: "#111111",
+  notice: "#444444",
+  noticeSoft: "#F4F4F3",
 } as const;
 
 export const space = { xs: 4, sm: 8, md: 16, lg: 24, xl: 40 } as const;
 
 export const font = {
+  title: 34,
+  heading: 26,
   question: 24,
   body: 17,
   small: 14,
+  caption: 12,
 } as const;
 
-export const radius = { md: 14, lg: 22, pill: 999 } as const;
+export const radius = { md: 14, card: 16, lg: 20, pill: 999 } as const;

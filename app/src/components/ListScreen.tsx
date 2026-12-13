@@ -4,6 +4,7 @@ import { FlatList, StyleSheet, Text, View } from "react-native";
 import { copy } from "@/lib/copy";
 import { colors, font, space } from "@/lib/theme";
 import { Button } from "./Button";
+import { IconButton } from "./IconButton";
 import { Loading } from "./Centered";
 import { Notice } from "./Notice";
 import { Question } from "./Question";
@@ -23,14 +24,17 @@ type Props<T> = {
 export function ListScreen<T>({ title, subtitle, emptyMessage, state, onRetry, keyOf, renderItem }: Props<T>) {
   return (
     <Screen>
-      <Text style={styles.title}>{title}</Text>
+      <View style={styles.top}>
+        <IconButton icon="back" label={copy.back} onPress={() => (router.canGoBack() ? router.back() : router.replace("/"))} />
+      </View>
+      <Text accessibilityRole="header" style={styles.title}>{title}</Text>
       {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
       {state.status === "loading" ? <Loading /> : null}
       {state.status === "failed" ? <Notice message={copy.loadFailed} actionLabel={copy.retry} onAction={onRetry} /> : null}
       {state.status === "ready" && state.data.length === 0 ? (
         <View style={styles.empty}>
           <Question>{emptyMessage}</Question>
-          <Button label={copy.goStart} onPress={() => router.dismissTo("/")} />
+          <Button label={copy.goStart} onPress={() => router.dismissTo("/oneline")} />
         </View>
       ) : null}
       {state.status === "ready" && state.data.length > 0 ? (
@@ -47,7 +51,8 @@ export function ListScreen<T>({ title, subtitle, emptyMessage, state, onRetry, k
 }
 
 const styles = StyleSheet.create({
-  title: { fontSize: font.question, fontWeight: "700", color: colors.text },
+  top: { marginBottom: space.md, marginLeft: -space.xs },
+  title: { fontSize: font.title, fontWeight: "700", letterSpacing: -1, color: colors.text },
   subtitle: { fontSize: font.small, color: colors.subtle, marginTop: space.xs },
   empty: { flex: 1, justifyContent: "center" },
   list: { paddingVertical: space.md },

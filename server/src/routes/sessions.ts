@@ -2,7 +2,7 @@ import { Router } from "express";
 import { z } from "zod";
 import type { Drafter } from "../ai/diaryDraft.js";
 import type { Questioner } from "../ai/types.js";
-import { OPENING_QUESTION, type DraftSource, type Message, type Session } from "../domain.js";
+import { DAILY_QUESTIONS, OPENING_QUESTION, type DraftSource, type Message, type Session } from "../domain.js";
 import { isStopRequest, shouldSuggestFinish, toDraftInput, toQuestionInput } from "../lib/conversation.js";
 import { ctx, HttpError, idParam, notFound, parseBody } from "../lib/http.js";
 import { SessionAlreadyCompletedError, type Repository } from "../repo/types.js";
@@ -12,7 +12,9 @@ const SeedBody = z.object({
     .string({ error: "단어를 하나 적어 줘." })
     .trim()
     .min(1, "단어를 하나 적어 줘.")
-    .max(30, "조금 더 짧게, 한 단어면 충분해."),
+    .max(40, "조금 더 짧게, 한 문장이면 충분해."),
+  /** 한마디 화면에서 고른 오늘의 질문. 없으면 기본 첫 질문 */
+  question: z.enum(DAILY_QUESTIONS).optional(),
 });
 const MessageBody = z.object({
   content: z
@@ -80,9 +82,9 @@ export function sessionsRouter(questioner: Questioner, drafter: Drafter): Router
   // 세션 생성 + 첫 AI 질문
   r.post("/", async (req, res) => {
     const { repo } = ctx(req);
-    const { seedWord } = parseBody(SeedBody, req);
+    const { seedWord, question } = parseBody(SeedBody, req);
     const session = await repo.createSession(seedWord);
-    const opening = await repo.addMessage(session.id, "ai", OPENING_QUESTION);
+    const opening = await repo.addMessage(session.id, "ai", question ?? OPENING_QUESTION);
     const seed = await repo.addMessage(session.id, "user", seedWord);
     await logEventSafely(repo, "session_started");
     const { aiMessage, choices } = await askNext(repo, questioner, session, [opening, seed]);

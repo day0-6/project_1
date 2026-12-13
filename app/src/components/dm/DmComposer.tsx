@@ -1,11 +1,12 @@
-import { Platform, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { Platform, Pressable, StyleSheet, TextInput, View } from "react-native";
 import { copy } from "@/lib/copy";
 import { dm } from "@/lib/dm";
 import { handleEnterToSend } from "@/lib/enterToSend";
+import { Icon } from "../Icon";
 
 type Props = { value: string; onChange: (t: string) => void; onSend: () => void; disabled: boolean };
 
-/** 인스타 DM 입력창: 둥근 칸, 글을 쓰면 오른쪽에 '보내기'가 나타난다. Enter로 보낸다. */
+/** 회색 알약 입력칸 + 먹색 보내기 버튼. Enter로 보낸다. */
 export function DmComposer({ value, onChange, onSend, disabled }: Props) {
   const canSend = value.trim().length > 0 && !disabled;
   return (
@@ -25,18 +26,23 @@ export function DmComposer({ value, onChange, onSend, disabled }: Props) {
         onSubmitEditing={onSend}
         onKeyPress={Platform.OS === "web" ? (e) => handleEnterToSend(e, onSend) : undefined}
       />
-      {value.trim().length > 0 ? (
-        <Pressable accessibilityRole="button" accessibilityLabel={copy.send} onPress={onSend} disabled={!canSend} hitSlop={8}>
-          <Text style={[styles.send, !canSend && styles.sendOff]}>{copy.send}</Text>
-        </Pressable>
-      ) : null}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={copy.send}
+        accessibilityState={{ disabled: !canSend }}
+        onPress={onSend}
+        disabled={!canSend}
+        style={[styles.send, !canSend && styles.off]}
+      >
+        <Icon name="send" size={18} color="#FFFFFF" strokeWidth={2.4} />
+      </Pressable>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  pill: { flexDirection: "row", alignItems: "flex-end", borderWidth: 1, borderColor: dm.border, borderRadius: 24, paddingLeft: 16, paddingRight: 14, minHeight: 46 },
-  input: { flex: 1, minWidth: 0, maxHeight: 120, fontSize: 16, lineHeight: 22, color: dm.aiText, paddingVertical: 12, outlineWidth: 0, outlineColor: "transparent", backgroundColor: "transparent" },
-  send: { color: dm.link, fontSize: 16, fontWeight: "700", paddingVertical: 12, paddingLeft: 8 },
-  sendOff: { opacity: 0.4 },
+  pill: { flexDirection: "row", alignItems: "flex-end", backgroundColor: dm.aiBubble, borderRadius: 25, paddingLeft: 18, paddingRight: 6, paddingVertical: 6, minHeight: 50 },
+  input: { flex: 1, minWidth: 0, maxHeight: 120, fontSize: 15, lineHeight: 21, color: dm.aiText, paddingVertical: 8, outlineWidth: 0, outlineColor: "transparent", backgroundColor: "transparent" },
+  send: { width: 38, height: 38, borderRadius: 19, backgroundColor: dm.userBubble, alignItems: "center", justifyContent: "center", marginLeft: 8 },
+  off: { opacity: 0.35 },
 });

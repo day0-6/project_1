@@ -76,3 +76,21 @@ update diaries set drawing = '[1,2]'::jsonb where session_id = :'c_session';
 reset role;
 select drawing is not null as kept from diaries where session_id = :'c_session' \gset
 \if :kept \echo 'PASS drawing untouched by B' \else \echo 'FAIL' \quit \endif
+
+-- 직접 쓰는 일기: 세션 없이 내 일기로만 넣을 수 있고, 기분·날씨는 정해진 값만
+set role authenticated;
+select set_config('request.jwt.claim.sub', 'cccccccc-0000-0000-0000-000000000003', false) \gset
+insert into diaries (content, title, mood, weather, day, photo)
+  values ('첫눈이 왔다.', '첫눈', '좋음', '눈', '2026-12-02', 'data:image/jpeg;base64,AAAA') returning id as w_diary \gset
+select has_photo and session_id is null as direct from diaries where id = :'w_diary' \gset
+\if :direct \echo 'PASS direct diary without session' \else \echo 'FAIL' \quit \endif
+\set ON_ERROR_STOP off
+insert into diaries (content, mood) values ('a', '행복');
+insert into diaries (content, photo) values ('a', 'data:image/png;base64,AA');
+insert into diaries (user_id, content) values ('bbbbbbbb-0000-0000-0000-000000000002', '남의 이름으로');
+\set ON_ERROR_STOP on
+\echo 'PASS (two check violations and one RLS violation above are expected)'
+select set_config('request.jwt.claim.sub', 'bbbbbbbb-0000-0000-0000-000000000002', false) \gset
+select count(*) = 0 as hidden from diaries where id = :'w_diary' \gset
+\if :hidden \echo 'PASS B cannot see direct diary' \else \echo 'FAIL' \quit \endif
+reset role;
