@@ -16,6 +16,7 @@ const EnvSchema = z
     AI_TIMEOUT_MS: z.coerce.number().int().positive().default(20000),
     AI_DRAFT_RETRIES: z.coerce.number().int().min(0).max(3).default(0),
     CORS_ORIGINS: z.string().optional(),
+    WEB_DIR: z.string().optional(),
   })
   .superRefine((env, ctx) => {
     if (env.MOCK_AI) return;
@@ -33,6 +34,7 @@ export type Config = {
   supabaseAnonKey: string;
   ai: { mock: true } | { mock: false; apiKey: string; model: string; timeoutMs: number; draftRetries: number };
   corsOrigins: string[];
+  webDir?: string;
 };
 
 export function loadConfig(source: NodeJS.ProcessEnv = process.env): Config {
@@ -59,5 +61,6 @@ export function loadConfig(source: NodeJS.ProcessEnv = process.env): Config {
       .split(",")
       .map((s) => s.trim())
       .filter(Boolean),
+    ...(env.WEB_DIR ? { webDir: env.WEB_DIR } : {}),
   };
 }

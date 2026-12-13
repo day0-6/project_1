@@ -93,6 +93,17 @@ npm install
 npm start
 ```
 
+## 모바일에서 링크로 쓰기 (Render 배포)
+
+`render.yaml` 하나로 서버가 API와 앱 웹 화면을 같은 주소에서 준다 (`WEB_DIR=../app/dist`, 앱은 `EXPO_PUBLIC_API_URL=/`로 빌드해 같은 주소의 API를 부른다).
+
+1. render.com에 GitHub로 가입 → New → Blueprint → 이 저장소 선택
+2. `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `GEMINI_API_KEY`를 `server/.env`와 같은 값으로 넣고 Apply
+3. 생긴 주소(`https://hanmadi-xxxx.onrender.com`)를 폰 브라우저로 연다. 홈 화면에 추가하면 앱처럼 쓸 수 있다
+4. Supabase → Authentication → URL Configuration의 Site URL을 그 주소로 바꾼다 (가입 확인 메일 링크)
+
+무료 요금제는 15분 동안 안 쓰면 잠들어 첫 접속이 30~60초 걸린다. `main`에 올라가면 자동으로 다시 배포된다.
+
 ## API
 
 모든 요청에 `Authorization: Bearer <supabase access token>`이 필요하다. 서버가 Supabase Auth로 토큰을 검증한다.

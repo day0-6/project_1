@@ -125,7 +125,7 @@ const demoUser = createUser("demo@hanmadi.app", "hanmadi");
 await seedDemoData(new MemoryRepository(store, demoUser.id));
 store.useRealTime();
 
-createApp({ authenticate, questioner: new MockQuestioner(), corsOrigins: APP_ORIGINS }).listen(API_PORT, () => {
+createApp({ authenticate, questioner: new MockQuestioner(), corsOrigins: APP_ORIGINS, ...(process.env.WEB_DIR ? { webDir: process.env.WEB_DIR } : {}) }).listen(API_PORT, () => {
   console.log(`[demo] API     http://localhost:${API_PORT}  (메모리 저장소 + MOCK_AI)`);
 });
 auth.listen(AUTH_PORT, () => {

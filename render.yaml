@@ -1,0 +1,36 @@
+# Render 배포 설정: 서버 하나가 API와 앱 웹 화면을 같은 주소로 준다 (모바일에서 링크 하나로 쓰기).
+# Render → New → Blueprint → 이 저장소를 고르면 아래 서비스가 만들어진다.
+services:
+  - type: web
+    name: hanmadi
+    runtime: node
+    plan: free
+    region: singapore
+    branch: main
+    buildCommand: >-
+      cd app && npm ci &&
+      EXPO_PUBLIC_SUPABASE_URL=$SUPABASE_URL
+      EXPO_PUBLIC_SUPABASE_ANON_KEY=$SUPABASE_ANON_KEY
+      EXPO_PUBLIC_API_URL=/
+      npx expo export -p web &&
+      cd ../server && npm ci --include=dev && npm run build
+    startCommand: cd server && node dist/index.js
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: WEB_DIR
+        value: ../app/dist
+      - key: MOCK_AI
+        value: "false"
+      - key: GEMINI_MODEL
+        value: gemini-3.5-flash
+      - key: AI_TIMEOUT_MS
+        value: "20000"
+      # 아래 세 값은 Render 화면에서 직접 넣는다 (server/.env와 같은 값)
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_ANON_KEY
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
