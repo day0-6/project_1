@@ -46,10 +46,27 @@ const BACK_TO_DAY: ReadonlyArray<Preset> = [
   { question: "오늘 누구랑 가장 많이 이야기했어?", choices: ["혼자", "친구", "가족"] },
 ];
 
+/**
+ * "아니", "없어", "몰라", "그냥"처럼 내용 없이 부정하거나 넘기는 답.
+ * 이런 말을 따옴표로 되물으면("'아니' 하면 누가 떠올라?") 말이 안 되니, 하루의 다른 쪽으로 가볍게 묻는다.
+ */
+const NOTHING = /^(아니|아니요|아뇨|아냐|아닌데|ㄴㄴ|노|없어|없어요|없음|없었어|딱히|딱히\s*없어|별로|별거\s*없어|별일\s*없어|몰라|모르겠어|글쎄|그냥|그닥|응|어|네|예|ㅇㅇ|음|흠|쎄)$/;
+export function isNothingAnswer(answer: string): boolean {
+  const parts = answer.replace(/['"‘’“”.!~…?]/g, "").split(/[,\s]+/).filter(Boolean);
+  return parts.length > 0 && parts.length <= 3 && parts.every((p) => NOTHING.test(p));
+}
+
+const ABOUT_THE_DAY: ReadonlyArray<Preset> = [
+  { question: "그럼 오늘은 주로 뭐 하면서 보냈어?", choices: ["일", "공부", "쉬기"] },
+  { question: "오늘 가장 오래 있었던 곳은 어디야?", choices: ["집", "학교", "회사"] },
+  { question: "오늘 먹은 것 중에 하나만 말해 줄래?", choices: [] },
+  { question: "오늘 누구랑 가장 많이 이야기했어?", choices: ["혼자", "친구", "가족"] },
+];
+
 /** 따옴표 안에 넣어도 자연스러운 짧은 답이면 돌려준다 */
 function echoable(answer: string | undefined): string | null {
   const a = (answer ?? "").replace(/['"‘’“”]/g, "").trim();
-  if (a.length === 0 || a.length > MAX_ECHO_LENGTH || isMetaRemark(a)) return null;
+  if (a.length === 0 || a.length > MAX_ECHO_LENGTH || isMetaRemark(a) || isNothingAnswer(a)) return null;
   if (/[?!.,~…]/.test(a) || a.split(/\s+/).length > 2) return null;
   return a;
 }
@@ -97,6 +114,8 @@ export function pickPresetQuestion(
   const seed = echoable(input.seedWord);
   const presets = !isFirst && isMetaRemark(rawLast)
     ? [...BACK_TO_DAY]
+    : isNothingAnswer(isFirst ? input.seedWord : rawLast)
+      ? [...ABOUT_THE_DAY]
     : isFirst
       ? seed
         ? FIRST_QUESTIONS.map((f) => f(seed))
