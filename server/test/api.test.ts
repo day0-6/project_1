@@ -1,3 +1,6 @@
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import request from "supertest";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { Drafter } from "../src/ai/diaryDraft.js";
@@ -387,5 +390,20 @@ describe("한마디: 오늘의 질문", () => {
   });
   it("목록에 없는 질문은 400", async () => {
     expect((await request(app).post("/sessions").set(A).send({ seedWord: "a", question: "아무 말" })).status).toBe(400);
+  });
+});
+
+describe("앱 웹 화면 (webDir)", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "hanmadi-web-"));
+  writeFileSync(path.join(dir, "index.html"), "<html>앱</html>");
+  writeFileSync(path.join(dir, "app.js"), "console.log(1)");
+  const web = createApp({ authenticate: memoryAuthenticator(new MemoryStore()), questioner: new MockQuestioner(), webDir: dir });
+
+  it("파일과 화면 주소는 앱을, API 호출은 API를 준다", async () => {
+    expect((await request(web).get("/app.js")).text).toContain("console.log");
+    const page = await request(web).get("/diaries/abc").set("Accept", "text/html");
+    expect(page.text).toContain("앱");
+    const apiCall = await request(web).get("/diaries/abc").set("Accept", "application/json");
+    expect(apiCall.status).toBe(401);
   });
 });
