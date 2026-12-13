@@ -1,4 +1,4 @@
-import type { Diary, DiaryWithSeed, DraftSource, EventType, Message, MessageRole, Session, SessionStatus, SessionSummary, Suggestion } from "../domain.js";
+import type { Diary, DiaryWithSeed, Drawing, DraftSource, EventType, Message, MessageRole, Session, SessionStatus, SessionSummary, Suggestion } from "../domain.js";
 
 /**
  * 한 사용자로 범위가 고정된 데이터 접근 계층.
@@ -17,6 +17,8 @@ export interface Repository {
   completeSession(sessionId: string, content: string): Promise<Diary>;
   listDiaries(): Promise<DiaryWithSeed[]>;
   getDiary(id: string): Promise<DiaryWithSeed | null>;
+  /** 일기의 그림을 바꾼다. null이면 지운다. 내 일기가 아니면 null */
+  setDrawing(diaryId: string, drawing: Drawing | null): Promise<DiaryWithSeed | null>;
   /** source는 draft_generated에만 쓴다 */
   logEvent(type: EventType, source?: DraftSource): Promise<void>;
 }

@@ -45,6 +45,10 @@ export const errorHandler: ErrorRequestHandler = (err: unknown, _req, res, _next
     res.status(err.status).json({ error: { code: err.code, message: err.userMessage } });
     return;
   }
+  if (typeof err === "object" && err !== null && (err as { type?: unknown }).type === "entity.too.large") {
+    res.status(413).json({ error: { code: "too_large", message: "내용이 너무 커요. 조금 줄여서 다시 저장해 볼까요?" } });
+    return;
+  }
   if (err instanceof SyntaxError) {
     res.status(400).json({ error: { code: "invalid_json", message: "입력을 확인해 주세요." } });
     return;

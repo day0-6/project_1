@@ -2,7 +2,7 @@
  * 메모리 저장소 — 테스트와 로컬 데모(scripts/demo.ts) 전용. 운영 서버(src/index.ts)에서는 쓰지 않는다.
  */
 import { randomUUID } from "node:crypto";
-import type { Diary, DiaryWithSeed, DraftSource, EventType, Message, MessageRole, Session, SessionStatus, SessionSummary, Suggestion } from "../domain.js";
+import type { Diary, DiaryWithSeed, Drawing, DraftSource, EventType, Message, MessageRole, Session, SessionStatus, SessionSummary, Suggestion } from "../domain.js";
 import { SessionAlreadyCompletedError, type Authenticator, type Repository } from "./types.js";
 
 /** 테스트용 저장소. 사용자별로 걸러서 RLS를 흉내 낸다. */
@@ -81,7 +81,7 @@ export class MemoryRepository implements Repository {
     const s = this.own(sessionId);
     if (!s) throw new Error("session_not_found");
     if (s.status === "completed") throw new SessionAlreadyCompletedError();
-    const d: Diary = { id: randomUUID(), session_id: sessionId, user_id: this.userId, content, created_at: this.store.now() };
+    const d: Diary = { id: randomUUID(), session_id: sessionId, user_id: this.userId, content, drawing: null, created_at: this.store.now() };
     this.store.diaries.push(d);
     s.status = "completed";
     this.store.events.push({ user_id: this.userId, type: "diary_completed" });
@@ -99,6 +99,12 @@ export class MemoryRepository implements Repository {
   async getDiary(id: string) {
     const d = this.store.diaries.find((x) => x.id === id && x.user_id === this.userId);
     return d ? this.withSeed(d) : null;
+  }
+  async setDrawing(id: string, drawing: Drawing | null) {
+    const d = this.store.diaries.find((x) => x.id === id && x.user_id === this.userId);
+    if (!d) return null;
+    d.drawing = drawing;
+    return this.withSeed(d);
   }
   async logEvent(type: EventType, source?: DraftSource) {
     this.store.events.push({ user_id: this.userId, type, ...(source ? { source } : {}) });

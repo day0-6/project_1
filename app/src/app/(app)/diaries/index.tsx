@@ -22,6 +22,7 @@ export default function DiariesScreen() {
           title={d.seed_word}
           body={d.content}
           meta={formatDate(d.created_at)}
+          drawing={d.drawing}
           onPress={() => router.push({ pathname: "/diaries/[id]", params: { id: d.id } })}
         />
       )}

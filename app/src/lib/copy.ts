@@ -41,4 +41,16 @@ export const copy = {
   toLogin: "이미 계정이 있어",
   checkEmail: "메일함에서 확인 링크를 눌러 줘. 그다음 여기서 들어오면 돼.",
   authFailed: "이메일이나 비밀번호를 다시 확인해 줄래?",
+  // 그림일기
+  drawQuestion: "이 일기를 그림으로 남겨 볼래?",
+  drawHint: "한 획만 그어도 돼. 나갔다 와도 그리던 그림은 그대로 있어.",
+  drawAdd: "그림으로 남기기",
+  drawEdit: "그림 고치기",
+  drawSave: "그림 저장하기",
+  drawLater: "나중에 할래",
+  drawUndo: "되돌리기",
+  drawClear: "모두 지우기",
+  drawSaveFailed: "아직 저장이 안 됐어. 그림은 기기에 그대로 있으니 다시 해 볼까?",
+  drawFull: "그림이 꽉 찼어. 되돌리기로 조금 지우면 더 그릴 수 있어.",
+  drawingOf: (seedWord: string) => `'${seedWord}' 그림일기 그림`,
 } as const;

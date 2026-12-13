@@ -1,7 +1,7 @@
 import { ApiError, kindFromStatus, messageFromBody } from "./apiError";
 import { config } from "./config";
 import { supabase } from "./supabase";
-import type { Conversation, Diary, DraftSuggestion, Session, SessionStatus, SessionSummary, Turn } from "./types";
+import type { Conversation, Diary, Drawing, DraftSuggestion, Session, SessionStatus, SessionSummary, Turn } from "./types";
 
 const TIMEOUT_MS = 20000;
 
@@ -12,7 +12,7 @@ async function accessToken(): Promise<string> {
   return token;
 }
 
-async function request<T>(method: "GET" | "POST", path: string, body?: unknown): Promise<T> {
+async function request<T>(method: "GET" | "POST" | "PUT" | "DELETE", path: string, body?: unknown): Promise<T> {
   const token = await accessToken();
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
@@ -53,6 +53,8 @@ export const api = {
     request<{ sessions: SessionSummary[] }>("GET", `/sessions${status ? `?status=${status}` : ""}`),
   listDiaries: () => request<{ diaries: Diary[] }>("GET", "/diaries"),
   getDiary: (id: string) => request<{ diary: Diary }>("GET", `/diaries/${id}`),
+  saveDrawing: (id: string, drawing: Drawing) => request<{ diary: Diary }>("PUT", `/diaries/${id}/drawing`, { drawing }),
+  deleteDrawing: (id: string) => request<{ diary: Diary }>("DELETE", `/diaries/${id}/drawing`),
 };
 
 export type { Session };

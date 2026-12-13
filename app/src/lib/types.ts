@@ -19,10 +19,15 @@ export type Message = {
 
 export type SessionSummary = Session & { answer_count: number; last_answer: string | null };
 
+/** 그림일기 그림: 크레파스 획 좌표. p = [x0, y0, x1, y1, ...], 좌표는 w×h 기준 */
+export type DrawingStroke = { c: string; s: number; p: number[] };
+export type Drawing = { v: 1; w: number; h: number; strokes: DrawingStroke[] };
+
 export type Diary = {
   id: string;
   session_id: string;
   content: string;
+  drawing: Drawing | null;
   created_at: string;
   seed_word: string;
 };

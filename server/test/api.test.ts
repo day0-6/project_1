@@ -260,3 +260,63 @@ describe("공감 한마디", () => {
     expect(draft.body.draft.content).toBe("동아리도 하고 바빴어");
   });
 });
+
+describe("그림일기", () => {
+  async function diary() {
+    const { session } = await startSession("공원");
+    const done = await request(app).post(`/sessions/${session.id}/complete`).set(A).send({ content: "공원에 갔다." });
+    expect(done.status).toBe(201);
+    expect(done.body.diary.drawing).toBeNull();
+    return done.body.diary.id as string;
+  }
+  const drawing = {
+    v: 1,
+    w: 342,
+    h: 280,
+    strokes: [
+      { c: "#e5484d", s: 7, p: [10.04, 20, 30, 40.06, 50, 60] },
+      { c: "#3DAA6A", s: 14, p: [5, 5] },
+    ],
+  };
+
+  it("그림을 저장하면 상세와 목록에 함께 나온다", async () => {
+    const id = await diary();
+    const put = await request(app).put(`/diaries/${id}/drawing`).set(A).send({ drawing });
+    expect(put.status).toBe(200);
+    expect(put.body.diary.drawing.strokes[0]).toEqual({ c: "#E5484D", s: 7, p: [10, 20, 30, 40.1, 50, 60] });
+    expect((await request(app).get(`/diaries/${id}`).set(A)).body.diary.drawing.strokes).toHaveLength(2);
+    expect((await request(app).get("/diaries").set(A)).body.diaries[0].drawing.w).toBe(342);
+  });
+
+  it("다시 저장하면 바뀌고, 지우면 null", async () => {
+    const id = await diary();
+    await request(app).put(`/diaries/${id}/drawing`).set(A).send({ drawing });
+    const one = { ...drawing, strokes: [drawing.strokes[1]] };
+    expect((await request(app).put(`/diaries/${id}/drawing`).set(A).send({ drawing: one })).body.diary.drawing.strokes).toHaveLength(1);
+    expect((await request(app).put(`/diaries/${id}/drawing`).set(A).send({ drawing: { ...drawing, strokes: [] } })).body.diary.drawing).toBeNull();
+    await request(app).put(`/diaries/${id}/drawing`).set(A).send({ drawing });
+    const del = await request(app).delete(`/diaries/${id}/drawing`).set(A);
+    expect(del.status).toBe(200);
+    expect(del.body.diary.drawing).toBeNull();
+  });
+
+  it("형식이 틀리면 400", async () => {
+    const id = await diary();
+    const bad = [
+      { ...drawing, v: 2 },
+      { ...drawing, strokes: [{ c: "red", s: 5, p: [1, 2] }] },
+      { ...drawing, strokes: [{ c: "#111111", s: 5, p: [1, 2, 3] }] },
+      { ...drawing, strokes: [{ c: "#111111", s: 500, p: [1, 2] }] },
+      { ...drawing, strokes: [{ c: "#111111", s: 5, p: new Array(40_002).fill(1) }] },
+    ];
+    for (const d of bad) expect((await request(app).put(`/diaries/${id}/drawing`).set(A).send({ drawing: d })).status).toBe(400);
+    expect((await request(app).put(`/diaries/${id}/drawing`).set(A).send({})).status).toBe(400);
+  });
+
+  it("다른 사용자의 일기에는 그릴 수 없다", async () => {
+    const id = await diary();
+    expect((await request(app).put(`/diaries/${id}/drawing`).set(B).send({ drawing })).status).toBe(404);
+    expect((await request(app).delete(`/diaries/${id}/drawing`).set(B)).status).toBe(404);
+    expect((await request(app).get(`/diaries/${id}`).set(A)).body.diary.drawing).toBeNull();
+  });
+});
