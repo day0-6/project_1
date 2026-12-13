@@ -24,7 +24,7 @@ const generate = createGenaiGenerate(apiKey);
 for (const model of models) {
   const started = Date.now();
   try {
-    const text = await generate({ model, prompt, signal: AbortSignal.timeout(20000) });
+    const text = await generate({ model, prompt, signal: AbortSignal.timeout(60000) });
     const clean = sanitizeModelText(text);
     const ms = Date.now() - started;
     console.log(clean ? `✅ ${model} (${ms}ms) → 공감: "${clean.reaction}" / 질문: "${clean.question}"` : `⚠️ ${model} (${ms}ms) 응답이 규칙에 안 맞음: ${text}`);

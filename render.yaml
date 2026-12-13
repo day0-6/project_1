@@ -24,7 +24,7 @@ services:
       - key: MOCK_AI
         value: "false"
       - key: GEMINI_MODEL
-        value: gemini-3.5-flash
+        value: gemini-3.5-flash-lite, gemini-3.5-flash
       - key: AI_TIMEOUT_MS
         value: "20000"
       # 아래 세 값은 Render 화면에서 직접 넣는다 (server/.env와 같은 값)

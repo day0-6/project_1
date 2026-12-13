@@ -53,6 +53,8 @@ type Options = { model: string; timeoutMs: number; generate: GenerateFn; rng?: R
 
 /** 붐비거나 느렸던 모델은 이 시간 동안 순서를 뒤로 미룬다 */
 const COOLDOWN_MS = 2 * 60 * 1000;
+/** 질문 한 번에 쓰는 전체 시간 상한 (앱의 요청 시간 제한보다 짧게) */
+const MAX_TOTAL_MS = 30000;
 
 export class GeminiQuestioner implements Questioner {
   /** 모델 이름 → 이 시각까지 뒤로 미룸 */
@@ -71,7 +73,8 @@ export class GeminiQuestioner implements Questioner {
     const { rng = Math.random, log = console.warn } = this.opts;
     const prompt = buildPrompt(input);
     // 모델을 여러 개 시도해도 사용자가 너무 오래 기다리지 않게 전체 시간을 제한한다
-    const deadline = Date.now() + this.opts.timeoutMs * 2;
+    // 앱은 40초까지 기다리므로 30초 안에는 예비 질문이라도 돌려준다
+    const deadline = Date.now() + Math.min(this.opts.timeoutMs * 2, MAX_TOTAL_MS);
     for (const model of this.orderedModels(Date.now())) {
       const remaining = deadline - Date.now();
       if (remaining <= 500) break;

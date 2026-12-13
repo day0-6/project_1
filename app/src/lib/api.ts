@@ -3,7 +3,8 @@ import { config } from "./config";
 import { supabase } from "./supabase";
 import type { Conversation, Diary, DiaryFields, Drawing, NewDiary, DraftSuggestion, Session, SessionStatus, SessionSummary, Turn } from "./types";
 
-const TIMEOUT_MS = 20000;
+/** 서버의 AI 시간 제한(최대 30초)보다 길게: AI가 늦어도 서버가 예비 질문을 돌려줄 때까지 기다린다 */
+const TIMEOUT_MS = 40000;
 
 async function accessToken(): Promise<string> {
   const { data } = await supabase.auth.getSession();
