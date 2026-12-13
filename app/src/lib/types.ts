@@ -59,7 +59,8 @@ export type DiaryFields = {
 export type NewDiary = DiaryFields & { content: string; drawing?: Drawing | null; photo?: string | null };
 
 /** 대화 종료 시 일기 초안. ai = 내 답을 일기 문체로 정리, fallback = 내 답을 이어 붙임 */
-export type DraftSuggestion = { content: string; source: "ai" | "fallback" };
+/** title: 내용에 맞춘 추천 제목 (옛 서버는 안 줄 수 있다) */
+export type DraftSuggestion = { content: string; source: "ai" | "fallback"; title?: string };
 
 export type Conversation = {
   session: Session;

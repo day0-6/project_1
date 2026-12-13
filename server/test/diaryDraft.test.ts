@@ -3,11 +3,14 @@ import { describe, expect, it } from "vitest";
 import {
   buildDraftPrompt,
   checkDraft,
+  checkTitle,
+  fallbackTitle,
   DRAFT_SYSTEM_INSTRUCTION,
   fallbackDraft,
   GeminiDrafter,
   MockDrafter,
   newWords,
+  parseDraftJson,
   parseDraftText,
   type DraftInput,
 } from "../src/ai/diaryDraft.js";
@@ -17,7 +20,7 @@ const input: DraftInput = {
   seedWord: "알바",
   answers: ["손님이 엄청 많았어", "사장님이 커피를 사 줬어", "좀 뿌듯했어"],
 };
-const FALLBACK = { content: "손님이 엄청 많았어\n사장님이 커피를 사 줬어\n좀 뿌듯했어", source: "fallback" };
+const FALLBACK = { content: "손님이 엄청 많았어\n사장님이 커피를 사 줬어\n좀 뿌듯했어", source: "fallback", title: "알바" };
 
 describe("checkDraft", () => {
   it("순서 정리·문체 변환·연결어만 한 초안은 통과", () => {
@@ -104,10 +107,34 @@ describe("parseDraftText", () => {
   });
 });
 
+describe("추천 제목", () => {
+  it("대화의 말로 만든 짧은 제목은 통과", () => {
+    expect(checkTitle("사장님이 사 준 커피", input)).toBe("사장님이 사 준 커피");
+    expect(checkTitle(' "알바와 커피". ', input)).toBe("알바와 커피");
+  });
+  it("물음표·빈 제목·너무 긴 제목·지어낸 말은 탈락", () => {
+    expect(checkTitle("알바 어땠지?", input)).toBeNull();
+    expect(checkTitle(" ", input)).toBeNull();
+    expect(checkTitle(undefined, input)).toBeNull();
+    expect(checkTitle("알바".repeat(16), input)).toBeNull();
+    expect(checkTitle("행복한 보람찬 하루", input)).toBeNull();
+  });
+  it("대체 제목은 한마디, 길면 단어 경계에서 자른다", () => {
+    expect(fallbackTitle(input)).toBe("알바");
+    expect(fallbackTitle({ seedWord: "친구랑 카페에서 오래 이야기를 나눴어요.", answers: [] })).toBe("친구랑 카페에서 오래 이야기를");
+  });
+  it("AI 제목이 탈락하면 대체 제목, 초안은 AI 그대로", async () => {
+    const d = new GeminiDrafter({ model: "m", timeoutMs: 1000, log: () => {}, generate: async () => JSON.stringify({ draft: "손님이 엄청 많았다.", title: "행복한 보람찬 하루" }) });
+    expect(await d.draft(input)).toEqual({ content: "손님이 엄청 많았다.", source: "ai", title: "알바" });
+    const ok = new GeminiDrafter({ model: "m", timeoutMs: 1000, log: () => {}, generate: async () => JSON.stringify({ draft: "손님이 엄청 많았다.", title: "손님이 많았던 알바" }) });
+    expect((await ok.draft(input)).title).toBe("손님이 많았던 알바");
+  });
+});
+
 describe("fallbackDraft", () => {
   it("답변을 이어 붙이고, 없으면 시작 단어", () => {
     expect(fallbackDraft(input)).toEqual(FALLBACK);
-    expect(fallbackDraft({ seedWord: "비", answers: [" "] })).toEqual({ content: "비", source: "fallback" });
+    expect(fallbackDraft({ seedWord: "비", answers: [" "] })).toEqual({ content: "비", source: "fallback", title: "비" });
   });
 });
 
@@ -122,7 +149,11 @@ describe("프롬프트 예시", () => {
       });
       const draft = parseDraftText(output) ?? "";
       const [first, ...rest] = dialogue;
-      expect(checkDraft(draft, { seedWord: first?.answer ?? "", answers: rest.map((t) => t.answer), dialogue })).toMatchObject({ ok: true });
+      const exInput = { seedWord: first?.answer ?? "", answers: rest.map((t) => t.answer), dialogue };
+      expect(checkDraft(draft, exInput)).toMatchObject({ ok: true });
+      const title = parseDraftJson(output)?.title;
+      expect(title).toBeTruthy();
+      expect(checkTitle(title, exInput)).toBe(title);
     }
   });
 });
@@ -159,7 +190,7 @@ describe("GeminiDrafter", () => {
       used = args;
       return reply(GOOD);
     });
-    expect(await d.draft(input)).toEqual({ content: GOOD, source: "ai" });
+    expect(await d.draft(input)).toEqual({ content: GOOD, source: "ai", title: "알바" });
     expect(used?.model).toBe("m1");
     expect(used?.systemInstruction).toContain("대화를 처음부터 끝까지");
   });
@@ -175,7 +206,7 @@ describe("GeminiDrafter", () => {
     const replies = [reply("손님이 많았어?"), reply(GOOD)];
     let calls = 0;
     const d = make(async () => replies[calls++], 1);
-    expect(await d.draft(input)).toEqual({ content: GOOD, source: "ai" });
+    expect(await d.draft(input)).toEqual({ content: GOOD, source: "ai", title: "알바" });
     expect(calls).toBe(2);
   });
 
@@ -217,7 +248,7 @@ describe("GeminiDrafter", () => {
   it("답변이 없으면 AI를 부르지 않는다", async () => {
     let calls = 0;
     const d = make(async () => (calls++, reply("비가 왔다.")));
-    expect(await d.draft({ seedWord: "비", answers: [] })).toEqual({ content: "비", source: "fallback" });
+    expect(await d.draft({ seedWord: "비", answers: [] })).toEqual({ content: "비", source: "fallback", title: "비" });
     expect(calls).toBe(0);
   });
 });

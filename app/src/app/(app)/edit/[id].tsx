@@ -37,6 +37,8 @@ export default function EditScreen() {
       setSeedWord(server.seedWord);
       setSource(server.draft.source);
       setText(saved ?? server.draft.content);
+      // 내용에 맞춘 추천 제목. 사용자가 이미 고쳤으면 덮어쓰지 않는다
+      setTitle((t) => t || server.draft.title || "");
     } catch {
       setLoadFailed(true);
     }
@@ -94,6 +96,16 @@ export default function EditScreen() {
       <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
         {seedWord ? <Text style={styles.seed}>“{seedWord}”</Text> : null}
         <Question>{copy.editTitle[source]}</Question>
+        <Text style={styles.label}>{copy.titleSuggested}</Text>
+        <TextInput
+          value={title}
+          onChangeText={setTitle}
+          placeholder={copy.titleOptional}
+          placeholderTextColor={colors.placeholder}
+          accessibilityLabel={copy.titlePlaceholder}
+          maxLength={60}
+          style={[styles.title, web]}
+        />
         <TextInput
           value={text}
           onChangeText={change}
@@ -109,15 +121,6 @@ export default function EditScreen() {
           <Text style={styles.label}>{copy.weather}</Text>
           <ChipRow items={WEATHERS} value={weather} onChange={setWeather} label={copy.weather} />
         </View>
-        <TextInput
-          value={title}
-          onChangeText={setTitle}
-          placeholder={copy.titleOptional}
-          placeholderTextColor={colors.placeholder}
-          accessibilityLabel={copy.titlePlaceholder}
-          maxLength={60}
-          style={[styles.title, web]}
-        />
         {notice ? <Notice message={notice} /> : null}
         <Pressable
           accessibilityRole="button"

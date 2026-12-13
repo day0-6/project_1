@@ -145,4 +145,5 @@ export const copy = {
 
   // 다듬기
   titleOptional: "제목 (안 적어도 돼요)",
+  titleSuggested: "내용에 맞춰 제목을 붙여 봤어. 고쳐도 돼",
 } as const;

@@ -83,7 +83,7 @@ describe("대화 → 초안 → 완성", () => {
 
     const draft = await suggest(session.id);
     expect(draft.status).toBe(200);
-    expect(draft.body).toEqual({ seedWord: "알바", draft: { content: answers.join("\n"), source: "fallback" } });
+    expect(draft.body).toEqual({ seedWord: "알바", draft: { content: answers.join("\n"), source: "fallback", title: "알바" } });
 
     const done = await request(app).post(`/sessions/${session.id}/complete`).set(A).send({ content: "오늘 알바는 바빴지만 뿌듯했다." });
     expect(done.status).toBe(201);
@@ -107,7 +107,7 @@ describe("대화 → 초안 → 완성", () => {
   it("답변이 없으면 초안은 시작 단어 (빈 화면 금지)", async () => {
     const { session } = await startSession("비");
     const draft = await suggest(session.id);
-    expect(draft.body.draft).toEqual({ content: "비", source: "fallback" });
+    expect(draft.body.draft).toEqual({ content: "비", source: "fallback", title: "비" });
   });
 });
 
@@ -136,7 +136,7 @@ describe("그만하자는 답", () => {
 
 describe("POST /sessions/:id/suggestion", () => {
   const aiDrafter = (content: string): Drafter & { calls: number } => {
-    const d = { calls: 0, draft: async () => (d.calls++, { content, source: "ai" as const }) };
+    const d = { calls: 0, draft: async () => (d.calls++, { content, source: "ai" as const, title: "손님 많은 알바" }) };
     return d;
   };
 
@@ -147,8 +147,8 @@ describe("POST /sessions/:id/suggestion", () => {
     await request(app).post(`/sessions/${session.id}/messages`).set(A).send({ content: "손님이 엄청 많았어" });
     const res = await suggest(session.id);
     expect(res.status).toBe(200);
-    expect(res.body.draft).toEqual({ content: "손님이 엄청 많았다.", source: "ai" });
-    expect(store.suggestions).toMatchObject([{ session_id: session.id, content: "손님이 엄청 많았다.", source: "ai" }]);
+    expect(res.body.draft).toEqual({ content: "손님이 엄청 많았다.", source: "ai", title: "손님 많은 알바" });
+    expect(store.suggestions).toMatchObject([{ session_id: session.id, source: "ai" }]);
     expect(store.events.at(-1)).toEqual({ user_id: "user-a", type: "draft_generated", source: "ai" });
   });
 
@@ -169,8 +169,9 @@ describe("POST /sessions/:id/suggestion", () => {
     const { session } = await startSession();
     await request(app).post(`/sessions/${session.id}/messages`).set(A).send({ content: "손님이 많았어" });
     await suggest(session.id);
-    await suggest(session.id);
+    const again = await suggest(session.id);
     expect(drafter.calls).toBe(1);
+    expect(again.body.draft).toEqual({ content: "손님이 많았다.", source: "ai", title: "손님 많은 알바" });
     expect(store.events.filter((e) => e.type === "draft_generated")).toHaveLength(1);
 
     await request(app).post(`/sessions/${session.id}/messages`).set(A).send({ content: "커피를 마셨어" });

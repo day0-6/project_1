@@ -25,7 +25,7 @@
 
 `POST /sessions/:id/suggestion` (`server/src/routes/sessions.ts`)
 
-- 응답: `{ seedWord, draft: { content, source: "ai" | "fallback" } }`
+- 응답: `{ seedWord, draft: { content, source: "ai" | "fallback", title } }`. `title`은 내용에 맞춘 추천 제목이다. 다듬기 화면 제목칸에 미리 채우고 사용자가 고칠 수 있다.
 - 결과는 `messages`에 `role='ai'`, `kind='suggestion'`, `source`와 함께 저장한다. 대화 기록, 보관함, 다음 질문에는 섞지 않는다 (`listMessages`는 `kind='chat'`만).
 - 마지막 답 이후에 만든 초안이 있으면 AI를 다시 부르지 않고 그 초안을 돌려준다.
 - AI가 실패해도 200과 대체 초안을 돌려준다. 사용자에게 에러를 보여주지 않는다.
@@ -44,6 +44,8 @@
 - 입력은 대화 흐름 전체를 질문→답 쌍으로 넣는다 (`server/src/lib/conversation.ts` `toDraftInput`). AI 메시지의 공감 줄은 빼고 질문만 쓴다. 그만 요청은 입력과 대체 초안에서 뺀다.
 - 일기 내용이 아니라 앱이나 질문에 대고 한 말("뭔 소리야", "너 질문만 하니")은 초안에서 빼라고 프롬프트로 지시한다. 빼는 것은 원칙 1에 어긋나지 않는다.
 - 연결어는 "그리고", "그러다"처럼 중립적인 것만 쓴다. 사용자가 이유를 말하지 않았는데 "그래서", "때문에"로 인과를 만들지 않는다 (프롬프트로 지시).
+- 추천 제목: 모델이 초안과 함께 `{"draft", "title"}`로 준다. 30자 이하, `?` 금지, 대화에 없는 단어는 1개까지(그리고 절반 미만). 떨어지면 한마디를 제목으로 쓴다 (`checkTitle`, `fallbackTitle`). 초안이 대체 초안이어도 제목은 한마디다.
+- 추천 제목은 저장하는 초안 글 첫 줄에 표시를 붙여 함께 둔다 (`routes/sessions.ts` `packSuggestion`).
 - 모델이 문장 끝 "다"를 띄워 쓰면("싶었 다.") 붙인다.
 - `MOCK_AI=true`이면 AI를 부르지 않고 대체 초안을 돌려준다.
 - 429·네트워크 오류·시간 초과는 재시도 없이 바로 대체한다. 다른 모델로도 넘어가지 않는다 (`GEMINI_MODEL`의 첫 번째 모델만).

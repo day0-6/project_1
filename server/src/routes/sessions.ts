@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { z } from "zod";
-import type { Drafter } from "../ai/diaryDraft.js";
+import { fallbackTitle, type Drafter } from "../ai/diaryDraft.js";
 import type { Questioner } from "../ai/types.js";
 import { DAILY_QUESTIONS, dailyQuestions, OPENING_QUESTION, type DraftSource, type Message, type Session } from "../domain.js";
 import { isStopRequest, shouldSuggestFinish, toDraftInput, toQuestionInput } from "../lib/conversation.js";
@@ -57,6 +57,18 @@ async function askNext(repo: Repository, questioner: Questioner, session: Sessio
   return { aiMessage, choices: turn.choices };
 }
 
+/** 추천 제목은 저장하는 초안 글 첫 줄에 표시를 붙여 함께 둔다 (마이그레이션 없이). 표시가 없는 옛 초안은 제목 없음 */
+const TITLE_MARK = "\u2063제목:";
+export function packSuggestion(title: string, content: string): string {
+  return title ? `${TITLE_MARK}${title}\n${content}` : content;
+}
+export function unpackSuggestion(stored: string): { title: string | null; content: string } {
+  if (!stored.startsWith(TITLE_MARK)) return { title: null, content: stored };
+  const nl = stored.indexOf("\n");
+  if (nl < 0) return { title: null, content: stored };
+  return { title: stored.slice(TITLE_MARK.length, nl), content: stored.slice(nl + 1) };
+}
+
 /**
  * 일기 초안. 마지막 답 이후에 만든 초안이 있으면 그대로 쓴다 (다듬기 화면을 다시 열 때 AI를 또 부르지 않음).
  * 저장·이벤트 기록이 실패해도 초안은 돌려준다.
@@ -64,11 +76,15 @@ async function askNext(repo: Repository, questioner: Questioner, session: Sessio
 async function suggestDraft(repo: Repository, drafter: Drafter, session: Session, messages: Message[]) {
   const lastAnswerAt = messages.filter((m) => m.role === "user").at(-1)?.created_at ?? "";
   const saved = await repo.latestSuggestion(session.id).catch(() => null);
-  if (saved && saved.created_at > lastAnswerAt) return { content: saved.content, source: saved.source };
+  const input = toDraftInput(session, messages);
+  if (saved && saved.created_at > lastAnswerAt) {
+    const { title, content } = unpackSuggestion(saved.content);
+    return { content, source: saved.source, title: title ?? fallbackTitle(input) };
+  }
 
-  const draft = await drafter.draft(toDraftInput(session, messages));
+  const draft = await drafter.draft(input);
   try {
-    await repo.addSuggestion(session.id, draft.content, draft.source);
+    await repo.addSuggestion(session.id, packSuggestion(draft.title, draft.content), draft.source);
   } catch (err) {
     console.warn("[suggestion] 초안 저장 실패", err instanceof Error ? err.message : err);
   }

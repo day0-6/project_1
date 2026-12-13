@@ -10,7 +10,8 @@ import { modelList, type GenerateFn } from "./gemini.js";
  */
 
 export type DraftSource = "ai" | "fallback";
-export type DiaryDraft = { content: string; source: DraftSource };
+/** title: 일기 내용에 맞춘 추천 제목. 사용자가 다듬기 화면에서 고칠 수 있다 */
+export type DiaryDraft = { content: string; source: DraftSource; title: string };
 
 /** 대화 한 차례: AI 질문과 그에 대한 사용자 답 */
 export type DraftTurn = { question: string; answer: string };
@@ -36,7 +37,29 @@ export interface Drafter {
 export function fallbackDraft(input: DraftInput): DiaryDraft {
   // 질문이나 앱에 대고 한 말("다시 대답해", "무슨 의미야")은 일기 내용이 아니라 뺀다
   const answers = input.answers.map((a) => a.trim()).filter((a) => a && !isMetaRemark(a));
-  return { content: answers.length > 0 ? answers.join("\n") : input.seedWord, source: "fallback" };
+  return { content: answers.length > 0 ? answers.join("\n") : input.seedWord, source: "fallback", title: fallbackTitle(input) };
+}
+
+export const MAX_TITLE_LENGTH = 30;
+const FALLBACK_TITLE_LENGTH = 20;
+
+/** AI 제목이 없거나 검사에 떨어지면: 한마디(오늘의 질문에 한 답)를 제목으로. 길면 단어 경계에서 자른다 */
+export function fallbackTitle(input: DraftInput): string {
+  const seed = input.seedWord.replace(/\s+/g, " ").replace(/[?？.!。…~]+$/u, "").trim();
+  if (seed.length <= FALLBACK_TITLE_LENGTH) return seed;
+  const cut = seed.slice(0, FALLBACK_TITLE_LENGTH);
+  const space = cut.lastIndexOf(" ");
+  return (space >= 8 ? cut.slice(0, space) : cut).trim();
+}
+
+/** 추천 제목 검사: 30자 이하, 물음표 없음, 대화에 없는 단어는 1개까지(그리고 절반 미만). 떨어지면 null */
+export function checkTitle(raw: string | undefined, input: DraftInput): string | null {
+  if (typeof raw !== "string") return null;
+  const title = raw.replace(/[*_#`>"'“”‘’「」]/g, "").replace(/\s+/g, " ").trim().replace(/[.。]+$/u, "").trim();
+  if (!title || title.length > MAX_TITLE_LENGTH || /[?？]/.test(title)) return null;
+  const { added, total } = newWords(title, input);
+  if (total === 0 || added.length > 1 || added.length / total >= 0.5) return null;
+  return title;
 }
 
 // ─────────────────────────────────────────────
@@ -151,19 +174,25 @@ export function checkDraft(raw: string, input: DraftInput): DraftCheck {
   return { ok: true, content };
 }
 
-/** 모델 출력(JSON {"draft": "..."} 기대)에서 초안 글을 꺼낸다 */
-export function parseDraftText(text: string | undefined): string | null {
+/** 모델 출력(JSON {"draft": "...", "title": "..."} 기대)에서 초안 글과 제목을 꺼낸다 */
+export function parseDraftJson(text: string | undefined): { draft: string; title?: string } | null {
   if (!text) return null;
   const jsonText = text.replace(/^```(?:json)?\s*|\s*```$/g, "").trim();
   try {
     const parsed: unknown = JSON.parse(jsonText);
     if (parsed && typeof parsed === "object" && typeof (parsed as { draft?: unknown }).draft === "string") {
-      return (parsed as { draft: string }).draft;
+      const { draft, title } = parsed as { draft: string; title?: unknown };
+      return typeof title === "string" ? { draft, title } : { draft };
     }
     return null;
   } catch {
     return null;
   }
+}
+
+/** 초안 글만 꺼낸다 */
+export function parseDraftText(text: string | undefined): string | null {
+  return parseDraftJson(text)?.draft ?? null;
 }
 
 // ─────────────────────────────────────────────
@@ -191,27 +220,32 @@ export const DRAFT_SYSTEM_INSTRUCTION = `너는 일기 앱 '한 마디'의 일�
 
 예시 1)
 대화: 오늘 고마웠던 사람은? → 친구 | 친구랑 어디 있었어? → 카페 | 거기서 무슨 얘기 했어? → 고민 | 어떤 고민이었는지 말해 줄래? → 무슨 의미야
-출력: {"draft": "오늘 고마웠던 사람은 친구였다. 친구랑 카페에 있었다. 거기서 고민 얘기를 했다."}
+출력: {"draft": "오늘 고마웠던 사람은 친구였다. 친구랑 카페에 있었다. 거기서 고민 얘기를 했다.", "title": "카페에서 친구와 고민 얘기"}
 
 예시 2)
 대화: 오늘 가장 좋았던 순간은? → 알바 끝나고 | 알바하면서 어땠어? → 손님이 엄청 많았어 | 그러다 무슨 일 있었어? → 사장님이 커피 사 줬어 | 그때 기분은? → 뿌듯
-출력: {"draft": "오늘 가장 좋았던 순간은 알바 끝나고였다. 알바하면서 손님이 엄청 많았다. 그러다 사장님이 커피를 사 줬다. 뿌듯했다."}
+출력: {"draft": "오늘 가장 좋았던 순간은 알바 끝나고였다. 알바하면서 손님이 엄청 많았다. 그러다 사장님이 커피를 사 줬다. 뿌듯했다.", "title": "사장님이 사 준 커피"}
 
-출력은 JSON 하나만: {"draft": "..."}`;
+제목(title)도 함께 줘:
+- 일기 전체 내용에 맞는 짧은 제목. 20자 안팎, 길어도 30자 이하.
+- 사용자가 한 말(단어)로만 만들어. 감정·평가·꾸밈말을 지어내지 마.
+- 오늘 가장 중심이 된 일이나 장면을 골라. 물음표와 따옴표는 쓰지 마.
+
+출력은 JSON 하나만: {"draft": "...", "title": "..."}`;
 
 export const DRAFT_RESPONSE_JSON_SCHEMA = {
   type: "object",
-  properties: { draft: { type: "string" } },
-  required: ["draft"],
+  properties: { draft: { type: "string" }, title: { type: "string" } },
+  required: ["draft", "title"],
 } as const;
 
 export function buildDraftPrompt(input: DraftInput): string {
   if (input.dialogue && input.dialogue.length > 0) {
     const lines = input.dialogue.flatMap((t, i) => [`${i + 1}. 질문: ${t.question}`, `   답: ${t.answer}`]);
-    return ["오늘의 대화 (나눈 순서):", ...lines, "", "이 대화 전체를 바탕으로 오늘의 일기를 JSON으로 줘."].join("\n");
+    return ["오늘의 대화 (나눈 순서):", ...lines, "", "이 대화 전체를 바탕으로 오늘의 일기와 제목을 JSON으로 줘."].join("\n");
   }
   const lines = input.answers.map((a, i) => `${i + 1}. ${a}`);
-  return [`시작 단어: ${input.seedWord}`, "", "사용자 답변 (말한 순서):", ...lines, "", "이 답변으로 오늘의 일기를 JSON으로 줘."].join("\n");
+  return [`시작 단어: ${input.seedWord}`, "", "사용자 답변 (말한 순서):", ...lines, "", "이 답변으로 오늘의 일기와 제목을 JSON으로 줘."].join("\n");
 }
 
 // ─────────────────────────────────────────────
@@ -265,9 +299,13 @@ export class GeminiDrafter implements Drafter {
       } finally {
         clearTimeout(timer);
       }
-      const raw = parseDraftText(text);
-      const result = raw === null ? ({ ok: false, reason: "empty" } as const) : checkDraft(raw, input);
-      if (result.ok) return { content: result.content, source: "ai" };
+      const parsed = parseDraftJson(text);
+      const result = parsed === null ? ({ ok: false, reason: "empty" } as const) : checkDraft(parsed.draft, input);
+      if (result.ok) {
+        const title = checkTitle(parsed?.title, input);
+        if (title === null) log("[ai] 추천 제목 검사 탈락 → 한마디를 제목으로");
+        return { content: result.content, source: "ai", title: title ?? fallbackTitle(input) };
+      }
       // 사용자 글은 로그에 남기지 않고 떨어진 이유만
       log(`[ai] 일기 초안 검사 탈락(${result.reason}) ${attempt + 1}/${retries + 1}`);
     }
