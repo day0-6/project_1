@@ -48,6 +48,16 @@ const fail = (m) => { throw new Error(m); };
     if ((await p.locator('svg[aria-label] polyline').count()) !== 3) fail('상세에 저장한 그림이 보여야 함');
     log('저장 → 상세에 그림');
 
+    // 새로고침 없이 다녀와도 상세 화면의 그림이 바뀌어야 함
+    await p.getByRole('button', { name: '그림 고치기' }).last().click();
+    await p.getByLabel('그림 그리는 곳').waitFor();
+    await stroke([[0.3, 0.3], [0.6, 0.4]]);
+    await p.getByRole('button', { name: '저장', exact: true }).last().click();
+    await p.getByLabel('그림 그리는 곳').waitFor({ state: 'detached' });
+    await p.waitForFunction(() => document.querySelectorAll('svg[aria-label] polyline').length === 6, null, { timeout: 5000 })
+      .catch(() => fail('새로고침 없이 돌아왔을 때 고친 그림이 보여야 함'));
+    log('그림 고치기 → 상세에 바로 반영');
+
     await p.goto(`${APP}/`, { waitUntil: 'networkidle' });
     await p.getByText('그림일기', { exact: true }).first().waitFor();
     await p.locator('svg polyline').first().waitFor();
