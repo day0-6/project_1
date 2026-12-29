@@ -1,5 +1,5 @@
 import { router, useLocalSearchParams } from "expo-router";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Image, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Loading } from "@/components/Centered";
@@ -44,6 +44,8 @@ function Entry({ initial }: { initial: Diary }) {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const photo = useDiaryPhoto(diary.id, diary.has_photo);
+  // 그림을 그리고 돌아오면 다시 불러온 일기를 화면에 반영한다
+  useEffect(() => setDiary(initial), [initial]);
   const day = diaryDay(diary);
   const title = diaryTitle(diary);
   const paragraphs = diary.content.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
