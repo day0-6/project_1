@@ -31,6 +31,7 @@ export default function HomeScreen() {
   const [expanded, setExpanded] = useState(false);
   const [searching, setSearching] = useState(false);
   const [query, setQuery] = useState("");
+  const [onlyFavorites, setOnlyFavorites] = useState(false);
   const [signedUp, setSignedUp] = useState(welcome.get);
   // 가입 안내는 홈을 떠나면 사라진다
   useFocusEffect(
@@ -46,10 +47,11 @@ export default function HomeScreen() {
   const diaries = useMemo(() => (state.status === "ready" ? state.data.diaries : []), [state]);
   const days = useMemo(() => byDay(diaries), [diaries]);
   const marked = useMemo(() => new Set(days.keys()), [days]);
-  const feed = useMemo(() => diaries.filter((d) => matches(d, query)), [diaries, query]);
+  const feed = useMemo(() => diaries.filter((d) => (!onlyFavorites || d.favorite) && matches(d, query)), [diaries, query, onlyFavorites]);
   const columns = [feed.filter((_, i) => i % 2 === 0), feed.filter((_, i) => i % 2 === 1)];
   const sel = fromDay(selected);
   const month = `${sel.getFullYear()}-${String(sel.getMonth() + 1).padStart(2, "0")}`;
+  const emptyMessage = query ? copy.searchEmpty : onlyFavorites ? copy.favoritesEmpty : copy.recentEmpty;
   const latest = state.status === "ready" ? state.data.latest : null;
 
   return (
@@ -62,7 +64,10 @@ export default function HomeScreen() {
               {copy.homeTitle}
             </Text>
           </View>
-          <IconButton icon={searching ? "close" : "search"} label={copy.search} pressed={searching} onPress={() => { setSearching(!searching); setQuery(""); }} />
+          <View style={styles.headButtons}>
+            <IconButton icon="heart" label={copy.favoritesOnly} filled={onlyFavorites} pressed={onlyFavorites} onPress={() => setOnlyFavorites(!onlyFavorites)} />
+            <IconButton icon={searching ? "close" : "search"} label={copy.search} pressed={searching} onPress={() => { setSearching(!searching); setQuery(""); }} />
+          </View>
         </View>
         {signedUp ? <Notice message={copy.signedUp} /> : null}
         {searching ? (
@@ -80,62 +85,67 @@ export default function HomeScreen() {
           </View>
         ) : null}
 
-        <Pressable accessibilityRole="button" onPress={() => router.push("/write")} style={({ pressed }) => [styles.hero, pressed && styles.pressed]}>
-          <View style={styles.heroTexts}>
-            <Text style={styles.heroSmall}>{copy.todayRecord}</Text>
-            <Text style={styles.heroBig}>{copy.todayQuestion}</Text>
-          </View>
-          <Icon name="plus" color={colors.onAccent} />
-        </Pressable>
-
-        <Pressable accessibilityRole="button" onPress={() => router.replace("/oneline")} style={({ pressed }) => [styles.line, pressed && styles.pressed]}>
-          <View style={styles.lineIcon}>
-            <Icon name="lines" size={18} />
-          </View>
-          <View style={styles.lineTexts}>
-            <Text style={styles.lineSmall}>
-              {copy.tabOneLine} · {latest ? shortDay(toDay(new Date(latest.created_at))) : "오늘"}
-            </Text>
-            <Text style={styles.lineBig} numberOfLines={1}>
-              {latest ? latest.seed_word : copy.oneLineEmpty}
-            </Text>
-          </View>
-          <Icon name="chevronRight" size={16} color={colors.subtle} strokeWidth={2.2} />
-        </Pressable>
-
-        <View accessibilityLabel={copy.tabCalendar} style={styles.calendar}>
-          <View style={styles.calHead}>
-            <Text style={styles.calTitle}>
-              {sel.getFullYear()}년 {sel.getMonth() + 1}월
-            </Text>
-            <Pressable accessibilityRole="button" accessibilityState={{ expanded }} onPress={() => setExpanded(!expanded)} style={styles.toggle}>
-              <Text style={styles.toggleText}>{expanded ? copy.weekView : copy.monthView}</Text>
-              <View style={{ transform: [{ rotate: expanded ? "180deg" : "0deg" }] }}>
-                <Icon name="chevronDown" size={14} color="#333333" strokeWidth={2.4} />
+        {/* 즐겨찾기만 볼 때는 고른 일기가 바로 보이도록 나머지를 접는다 */}
+        {onlyFavorites ? null : (
+          <>
+            <Pressable accessibilityRole="button" onPress={() => router.push("/write")} style={({ pressed }) => [styles.hero, pressed && styles.pressed]}>
+              <View style={styles.heroTexts}>
+                <Text style={styles.heroSmall}>{copy.todayRecord}</Text>
+                <Text style={styles.heroBig}>{copy.todayQuestion}</Text>
               </View>
+              <Icon name="plus" color={colors.onAccent} />
             </Pressable>
-          </View>
-          <View style={styles.grid}>
-            <MonthGrid
-              cells={expanded ? monthCells(sel.getFullYear(), sel.getMonth() + 1) : weekCells(selected)}
-              selected={selected}
-              today={today}
-              marked={marked}
-              month={expanded ? undefined : month}
-              onPick={setSelected}
-            />
-          </View>
-          <View style={styles.calFoot}>
-            <DayPanel day={selected} today={today} diaries={days.get(selected) ?? []} />
-          </View>
-        </View>
 
-        <Text accessibilityRole="header" style={styles.h2}>
-          {copy.recent}
+            <Pressable accessibilityRole="button" onPress={() => router.replace("/oneline")} style={({ pressed }) => [styles.line, pressed && styles.pressed]}>
+              <View style={styles.lineIcon}>
+                <Icon name="lines" size={18} />
+              </View>
+              <View style={styles.lineTexts}>
+                <Text style={styles.lineSmall}>
+                  {copy.tabOneLine} · {latest ? shortDay(toDay(new Date(latest.created_at))) : "오늘"}
+                </Text>
+                <Text style={styles.lineBig} numberOfLines={1}>
+                  {latest ? latest.seed_word : copy.oneLineEmpty}
+                </Text>
+              </View>
+              <Icon name="chevronRight" size={16} color={colors.subtle} strokeWidth={2.2} />
+            </Pressable>
+
+            <View accessibilityLabel={copy.tabCalendar} style={styles.calendar}>
+              <View style={styles.calHead}>
+                <Text style={styles.calTitle}>
+                  {sel.getFullYear()}년 {sel.getMonth() + 1}월
+                </Text>
+                <Pressable accessibilityRole="button" accessibilityState={{ expanded }} onPress={() => setExpanded(!expanded)} style={styles.toggle}>
+                  <Text style={styles.toggleText}>{expanded ? copy.weekView : copy.monthView}</Text>
+                  <View style={{ transform: [{ rotate: expanded ? "180deg" : "0deg" }] }}>
+                    <Icon name="chevronDown" size={14} color="#333333" strokeWidth={2.4} />
+                  </View>
+                </Pressable>
+              </View>
+              <View style={styles.grid}>
+                <MonthGrid
+                  cells={expanded ? monthCells(sel.getFullYear(), sel.getMonth() + 1) : weekCells(selected)}
+                  selected={selected}
+                  today={today}
+                  marked={marked}
+                  month={expanded ? undefined : month}
+                  onPick={setSelected}
+                />
+              </View>
+              <View style={styles.calFoot}>
+                <DayPanel day={selected} today={today} diaries={days.get(selected) ?? []} />
+              </View>
+            </View>
+          </>
+        )}
+
+        <Text accessibilityRole="header" style={[styles.h2, onlyFavorites && styles.h2Top]}>
+          {onlyFavorites ? copy.favoritesTitle : copy.recent}
         </Text>
         {state.status === "loading" ? <Loading /> : null}
         {state.status === "failed" ? <Notice message={copy.loadFailed} actionLabel={copy.retry} onAction={reload} /> : null}
-        {state.status === "ready" && feed.length === 0 ? <Text style={styles.empty}>{query ? copy.searchEmpty : copy.recentEmpty}</Text> : null}
+        {state.status === "ready" && feed.length === 0 ? <Text style={styles.empty}>{emptyMessage}</Text> : null}
         <View style={styles.columns}>
           {columns.map((col, c) => (
             <View key={c} style={styles.column}>
@@ -158,6 +168,7 @@ const styles = StyleSheet.create({
   scroll: { paddingTop: 20, paddingHorizontal: 16, paddingBottom: 100 },
   header: { flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between", paddingHorizontal: 4 },
   headTexts: { gap: 4 },
+  headButtons: { flexDirection: "row", gap: 8 },
   date: { fontSize: 13, fontWeight: "500", color: colors.subtle },
   h1: { fontSize: 34, fontWeight: "700", letterSpacing: -1, color: colors.text },
   search: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 16, height: 48, paddingHorizontal: 16, borderRadius: 24, backgroundColor: colors.muted },
@@ -180,6 +191,7 @@ const styles = StyleSheet.create({
   grid: { marginTop: 12 },
   calFoot: { marginTop: 8, paddingTop: 12, borderTopWidth: 1, borderTopColor: colors.line },
   h2: { marginHorizontal: 4, marginBottom: 12, fontSize: 17, fontWeight: "700", color: colors.text },
+  h2Top: { marginTop: 24 },
   empty: { marginHorizontal: 4, marginBottom: 16, fontSize: 14, color: colors.subtle },
   columns: { flexDirection: "row", gap: 10 },
   column: { flex: 1, minWidth: 0 },
