@@ -1,4 +1,4 @@
-import { router } from "expo-router";
+import { router, useFocusEffect } from "expo-router";
 import { useCallback, useMemo, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { Loading } from "@/components/Centered";
@@ -17,6 +17,7 @@ import { byDay, matches } from "@/lib/diary";
 import { supabase } from "@/lib/supabase";
 import { colors } from "@/lib/theme";
 import { useRemote } from "@/lib/useRemote";
+import { welcome } from "@/lib/welcome";
 
 /** 홈: 오늘 쓰기, 최근 한마디, 달력, 최근 기록 */
 export default function HomeScreen() {
@@ -30,6 +31,17 @@ export default function HomeScreen() {
   const [expanded, setExpanded] = useState(false);
   const [searching, setSearching] = useState(false);
   const [query, setQuery] = useState("");
+  const [signedUp, setSignedUp] = useState(welcome.get);
+  // 가입 안내는 홈을 떠나면 사라진다
+  useFocusEffect(
+    useCallback(
+      () => () => {
+        welcome.set(false);
+        setSignedUp(false);
+      },
+      [],
+    ),
+  );
 
   const diaries = useMemo(() => (state.status === "ready" ? state.data.diaries : []), [state]);
   const days = useMemo(() => byDay(diaries), [diaries]);
@@ -52,6 +64,7 @@ export default function HomeScreen() {
           </View>
           <IconButton icon={searching ? "close" : "search"} label={copy.search} pressed={searching} onPress={() => { setSearching(!searching); setQuery(""); }} />
         </View>
+        {signedUp ? <Notice message={copy.signedUp} /> : null}
         {searching ? (
           <View style={styles.search}>
             <Icon name="search" size={18} color={colors.subtle} />

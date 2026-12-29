@@ -6,9 +6,11 @@ import { Notice } from "@/components/Notice";
 import { Question } from "@/components/Question";
 import { Screen } from "@/components/Screen";
 import { TextLink } from "@/components/TextLink";
+import { authMessageKey } from "@/lib/authMessage";
 import { copy } from "@/lib/copy";
 import { supabase } from "@/lib/supabase";
 import { colors, font, space } from "@/lib/theme";
+import { welcome } from "@/lib/welcome";
 
 type Mode = "login" | "signup";
 
@@ -27,10 +29,12 @@ export default function LoginScreen() {
     const credentials = { email: email.trim(), password };
     if (mode === "login") {
       const { error } = await supabase.auth.signInWithPassword(credentials);
-      if (error) setNotice(copy.authFailed);
+      if (error) setNotice(copy[authMessageKey(error)]);
     } else {
+      welcome.set(true); // 세션이 생기면 signUp이 끝나기 전에 홈으로 바뀐다
       const { data, error } = await supabase.auth.signUp(credentials);
-      if (error) setNotice(copy.authFailed);
+      if (error || !data.session) welcome.set(false);
+      if (error) setNotice(copy[authMessageKey(error)]);
       else if (!data.session) setNotice(copy.checkEmail); // 이메일 확인이 켜져 있으면 세션이 없다
     }
     setBusy(false);
